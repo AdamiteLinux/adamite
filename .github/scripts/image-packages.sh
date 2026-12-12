@@ -33,7 +33,9 @@ batches=(homebrew nix foot brave netbird sessions sway-labwc wayland-tools ffmpe
 
 # shellcheck disable=SC2016
 define_batch() {
-    dnf_options=(-y --setopt=install_weak_deps=False)
+    # Keep Anatase's Qt. Fedora can be ahead of it, and a package built for the newer Qt
+    # (qt6ct) would upgrade only part of KDE, which broke the login screen.
+    dnf_options=(-y --setopt=install_weak_deps=False '--exclude=qt6-qtbase*')
     case $1 in
         homebrew)
             add_repo secureblue \
