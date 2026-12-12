@@ -16,6 +16,14 @@ as_user() {
 
 printf '\nChecking Hyprland with --verify-config\n'
 as_user Hyprland --verify-config --config /etc/xdg/hypr/hyprland.lua
+printf '\nChecking hyprpm, without the plugin SDK or a compiler in the image\n'
+as_user hyprpm --help
+for package in adamite-hyprland-plugin-sdk gcc-c++; do
+    if rpm -q "$package"; then
+        echo "$package belongs in the Space that builds plugins, not in the image" >&2
+        exit 1
+    fi
+done
 printf '\nChecking niri with validate\n'
 as_user niri validate --config /etc/niri/config.kdl
 printf '\nChecking Noctalia defaults and bundled overview search\n'

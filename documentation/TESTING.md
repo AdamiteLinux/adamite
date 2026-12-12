@@ -37,7 +37,7 @@ It writes the same screenshots and logs as CI to `./candidate-out` (see [Reading
 | Check release inputs | [`release-inputs.sh`](../.github/scripts/release-inputs.sh) | Skips the run unless the Anatase base, the commit or the versions of Adamite's added RPMs changed. |
 | Check the signing key | [`publish-candidate.sh --check-key`](../.github/scripts/publish-candidate.sh) | The passphrase decrypts the key, and the key matches the published public key. |
 | Build candidate | `Containerfile` | The image builds. |
-| Validate, inside the image | [`check-candidate-image.sh`](../.github/scripts/check-candidate-image.sh) | `bootc container lint`; Hyprland, niri, Sway and labwc configs; Nix units, directories and SELinux labels. |
+| Validate, inside the image | [`check-candidate-image.sh`](../.github/scripts/check-candidate-image.sh) | `bootc container lint`; Hyprland, niri, Sway and labwc configs; `hyprpm --help`, with no compiler or plugin SDK in the image; Nix units, directories and SELinux labels. |
 | Validate, in a booted VM | [`validate-candidate.sh`](../.github/scripts/validate-candidate.sh) and [`check-candidate-desktop.py`](../.github/scripts/check-candidate-desktop.py) | Installs the image to a disk with `bootc install` and boots it in QEMU with no network card, then checks: password login and lock/unlock in Plasma and niri, Noctalia, KWallet, Brave, the screen-capture portals, and Nix (mount, daemon, sandboxed builds, a system service running a store program, no SELinux denials). |
 | Check RPMs did not change | `image-packages.sh fingerprint` | Repos didn't publish new RPM versions mid-build. If they did, rerun. |
 | Upload diagnostics | | Uploads the `candidate-vm` artifact, even when a step fails. |

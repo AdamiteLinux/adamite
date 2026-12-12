@@ -95,10 +95,10 @@ RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image
     systemctl enable netbird.service
 
 # Noctalia shell with Hyprland and niri, as extra sessions next to Plasma in SDDM.
-# Noctalia, niri and xwayland-satellite come from Fedora. Hyprland, its libraries, its
-# portal (screen sharing, screenshots) and its GUI utils (dialogs) aren't in Fedora, so
-# they come from github.com/lutvzn/adamite-pkgs, built from pinned upstream sources
-# on GitHub Actions.
+# Noctalia, niri and xwayland-satellite come from Fedora. Hyprland, hyprpm, the
+# Hyprland libraries, its portal (screen sharing, screenshots) and GUI utils
+# (dialogs) come from github.com/lutvzn/adamite-pkgs, built from pinned upstream
+# sources on GitHub Actions.
 # Packages and repo metadata are checked against its pinned key (A7CC 0893 6B30 B427
 # 873E 2B2D 15DF 8D57 EA7D 3A64), the repo is limited to these names, and it is only
 # used for this build.

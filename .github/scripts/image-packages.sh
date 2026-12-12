@@ -59,9 +59,9 @@ define_batch() {
             packages=(netbird)
             ;;
         sessions)
-            add_adamite_repo hyprland,aquamarine,hyprcursor,hyprgraphics,hyprlang,hyprutils,hyprwire,hyprtoolkit,xdg-desktop-portal-hyprland,hyprland-guiutils
+            add_adamite_repo hyprland,hyprpm,aquamarine,hyprcursor,hyprgraphics,hyprlang,hyprutils,hyprwire,hyprtoolkit,xdg-desktop-portal-hyprland,hyprland-guiutils
             packages=(
-                noctalia niri xwayland-satellite hyprland xdg-desktop-portal-hyprland hyprland-guiutils
+                noctalia niri xwayland-satellite hyprland hyprpm xdg-desktop-portal-hyprland hyprland-guiutils
                 xdg-desktop-portal-gnome # niri's screen sharing
                 gtk3 python3-gobject-base # gtk-launch and the overview app catalog
             )
