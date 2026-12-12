@@ -184,6 +184,19 @@ RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image
     --mount=type=bind,source=keys,target=/run/adamite-keys \
     bash /tmp/image-packages.sh install ffmpeg
 
+# Hex (anoma.ly/hex), local voice dictation. It isn't in Fedora and has no repo, and its
+# RPM is unsigned, so it comes from a pinned GitHub release checked by sha256 and only
+# updates when this pin is bumped. Its dependencies are already in Anatase. hex.service
+# stays disabled: opening Hex starts it, and its "Launch at login" option enables it.
+# Outside Plasma it types through wtype and wl-copy, installed above.
+RUN v=3.8.1 && \
+    curl -fsSLo /tmp/hex.rpm \
+        "https://github.com/anomalyco/hex/releases/download/v$v/hex-$v-linux-x64.rpm" && \
+    echo '752b5a1c204bee98fa60e93736702e8e1c1d4d210da4830e90e1e89cb74216de  /tmp/hex.rpm' | \
+        sha256sum -c --quiet && \
+    dnf -y install --setopt=install_weak_deps=False /tmp/hex.rpm && \
+    rm /tmp/hex.rpm
+
 # Bitmap Noto Color Emoji and JetBrains Mono Nerd Font (Mono, four styles). Neither is in
 # Fedora, whose emoji font is the vector (COLRv1) one that foot can't draw, so both come
 # from pinned upstream releases checked by sha256.
