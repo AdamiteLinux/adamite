@@ -1,0 +1,15 @@
+# A preset, not just `systemctl enable`, so a first boot that applies presets agrees.
+# fedora-bootc is made for servers: it runs SSH, and installs updates and reboots by itself.
+disable sshd.service
+disable bootc-fetch-apply-updates.timer
+
+enable greetd.service
+enable firewalld.service
+enable bluetooth.service
+enable thermald.service
+enable nix-daemon.socket
+enable netbird.service
+enable brew-proxy-setup.service
+enable brew-proxy-fix-ownership.service
+enable brew-update.timer
+enable brew-upgrade.timer

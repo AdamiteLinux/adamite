@@ -1,0 +1,9 @@
+# labwc doesn't tell systemd that a desktop session is running, and the desktop portal
+# (screen sharing, Flatpak file dialogs) only starts once something does. labwc's autostart
+# starts this. Its shutdown file stops graphical-session.target, which stops this too; the
+# other way around, the running portal would keep graphical-session.target up.
+[Unit]
+Description=labwc session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

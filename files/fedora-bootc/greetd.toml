@@ -1,0 +1,6 @@
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --asterisks --remember --remember-user-session --sessions /usr/share/wayland-sessions"
+user = "greetd"

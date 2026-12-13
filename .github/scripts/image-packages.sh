@@ -75,8 +75,10 @@ define_batch() {
             packages=(
                 wl-clipboard wlr-randr kanshi wdisplays wl-mirror wtype wev
                 fuzzel wofi mako dunst wlogout swaybg
-                swaylock swayidle wlsunset gammastep brightnessctl playerctl swappy qt6ct
+                swaylock swayidle wlsunset gammastep brightnessctl playerctl swappy
             )
+            # Fedora's qt6ct pulls in KDE libraries, so only where Qt apps already exist.
+            if rpm -q --quiet qt6-qtbase; then packages+=(qt6ct); fi
             ;;
         ffmpeg)
             add_adamite_repo ffmpeg-full

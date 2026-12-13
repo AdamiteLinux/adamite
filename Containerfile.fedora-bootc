@@ -1,0 +1,208 @@
+# Experimental: Adamite on Fedora's own bootc image, with no KDE. It is for clean installs only:
+# switching an Anatase or Adamite system to it leaves that system unable to boot.
+# Build it with:
+#   podman build -f Containerfile.fedora-bootc -t localhost/adamite-experimental .
+# Blocks without a comment are the same as in Containerfile, which explains them.
+
+# Fedora's kernel with Universal Blue's prebuilt open NVIDIA modules. Easy Anti-Cheat v2
+# accepts both signing keys. The modules only load on the exact kernel they were built for,
+# so both images are pinned: bump the two digests together.
+FROM ghcr.io/ublue-os/akmods-nvidia-open:main-45@sha256:599079dcf2fa42eab24914303ca04da7f2889c4f87e5bf957ebc3243fac1bf13 AS nvidia
+
+FROM quay.io/fedora/fedora-bootc:45@sha256:9d63be4f21bfe519d2904c51307b41ba267b93a98b31c7eb4ccc26d6db6004a9
+
+RUN sed -i -e 's/^NAME=.*/NAME="Adamite"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Adamite (experimental)"/' \
+        /usr/lib/os-release
+
+# What a laptop needs on top of fedora-bootc: graphics, sound, Wi-Fi, Bluetooth, a firewall,
+# heat management, Flatpak and fonts. The firmware list covers Intel laptops; fedora-bootc
+# already has the GPU firmware.
+RUN dnf -y install --setopt=install_weak_deps=False \
+        mesa-dri-drivers mesa-vulkan-drivers mesa-va-drivers libva-intel-media-driver \
+        pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit alsa-ucm alsa-sof-firmware \
+        NetworkManager-wifi wireless-regdb iwlwifi-mld-firmware iwlwifi-mvm-firmware \
+        bluez iwlbluetooth-firmware firewalld thermald upower zram-generator-defaults \
+        flatpak xdg-utils xdg-user-dirs xdg-desktop-portal-gtk \
+        glibc-langpack-en google-noto-sans-vf-fonts google-noto-sans-mono-vf-fonts \
+        default-fonts-cjk-sans default-fonts-other-sans zsh
+
+# Only what the driver needs: no 32-bit libraries or CUDA tools. Flatpak apps such as Steam
+# bring their own copy. The driver's SELinux policy isn't in that image, so it comes from the
+# driver's packager, negativo17, checked against its pinned key
+# (0C5D 0F47 0484 AE2F C40A 9B65 97F3 0089 93E8 909B).
+RUN --mount=type=bind,from=nvidia,source=/rpms,target=/tmp/nvidia \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    kernel=$(ls /usr/lib/modules) && \
+    dnf -y install --setopt=install_weak_deps=False \
+        --repofrompath='negativo17,https://negativo17.org/repos/nvidia/fedora-$releasever/$basearch/' \
+        --setopt=negativo17.gpgcheck=1 \
+        --setopt=negativo17.gpgkey=file:///run/adamite-keys/negativo17.gpg \
+        --setopt=negativo17.includepkgs=nvidia-driver-selinux \
+        /tmp/nvidia/kmods/kmod-nvidia-"$kernel"-*.rpm \
+        /tmp/nvidia/nvidia/nvidia-{driver,driver-libs,driver-cuda-libs,driver-common,modprobe}-[0-9]*.x86_64.rpm \
+        /tmp/nvidia/nvidia/nvidia-kmod-common-[0-9]*.noarch.rpm && \
+    depmod "$kernel" && \
+    modinfo -k "$kernel" -F signer nvidia | grep -qx 'ublue kernel'
+COPY files/fedora-bootc/10-adamite-kargs.toml /usr/lib/bootc/kargs.d/10-adamite.toml
+COPY files/fedora-bootc/60-adamite-kexec.conf /usr/lib/sysctl.d/60-adamite-kexec.conf
+
+# A text login screen. Its PAM setup already calls pam_oo7, which unlocks the oo7 keyring with
+# the login password.
+RUN dnf -y install --setopt=install_weak_deps=False \
+        greetd greetd-selinux tuigreet oo7-daemon oo7-portal pam_oo7 \
+        Thunar f45-backgrounds-base && \
+    systemctl --global enable oo7-daemon.service
+COPY files/fedora-bootc/greetd.toml /etc/greetd/config.toml
+COPY files/fedora-bootc/adamite-tuigreet.conf /usr/lib/tmpfiles.d/adamite-tuigreet.conf
+
+COPY files/noctalia.service /usr/lib/systemd/user/noctalia.service
+COPY files/hypr/hyprland.lua /etc/xdg/hypr/hyprland.lua
+COPY files/niri/config.kdl /etc/niri/config.kdl
+COPY files/noctalia/config.toml /usr/share/adamite/noctalia/config.toml
+COPY files/noctalia/palettes/ /usr/share/adamite/noctalia/palettes/
+COPY files/noctalia/plugins/ /usr/share/adamite/noctalia-plugins/
+COPY files/noctalia/adamite-noctalia.conf /usr/share/user-tmpfiles.d/adamite-noctalia.conf
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    bash /tmp/image-packages.sh install sessions && \
+    systemctl --global enable noctalia.service && \
+    f=/usr/share/xdg-desktop-portal/niri-portals.conf && \
+    ! grep -q FileChooser "$f" && \
+    sed -i '/^default=/a org.freedesktop.impl.portal.FileChooser=gtk;' "$f" && \
+    test "$(grep -c '^org.freedesktop.impl.portal.FileChooser=gtk;$' "$f")" = 1
+
+RUN dnf -y install --setopt=install_weak_deps=False labwc xdg-desktop-portal-wlr
+COPY files/wayland-sessions/labwc.desktop /usr/share/wayland-sessions/
+COPY files/labwc/rc.xml files/labwc/autostart /etc/xdg/labwc/
+COPY files/labwc/themerc /usr/share/themes/noctalia/openbox-3/themerc
+COPY files/fedora-bootc/labwc-session.target /usr/lib/systemd/user/labwc-session.target
+RUN printf '\n%s\n' 'systemctl --user start labwc-session.target' >> /etc/xdg/labwc/autostart && \
+    echo 'systemctl --user stop graphical-session.target' > /etc/xdg/labwc/shutdown
+
+# The configs above are shared with the KDE-based Adamite. Take out KWallet, and use Thunar,
+# Fedora's wallpaper and oo7 here.
+RUN cd /etc && \
+    sed -i '/^-- Hand the login password to KWallet/,/^end)$/d; s/"dolphin"/"thunar"/' xdg/hypr/hyprland.lua && \
+    sed -i '/Hand the login password to KWallet/,/pam_kwallet_init/d' niri/config.kdl xdg/labwc/autostart && \
+    sed -i '/ KWallet unlocked with your login/d' xdg/hypr/hyprland.lua niri/config.kdl && \
+    sed -i -e "s/^# Scarlet Tree's .*/# Fedora's wallpaper, the night version/" \
+        -e 's|^path = .*ScarletTree.*|path = "/usr/share/backgrounds/f45/default/f45-01-night.jxl"|' \
+        /usr/share/adamite/noctalia/config.toml && \
+    test -f "$(sed -n 's/^path = "\(.*\)"$/\1/p' /usr/share/adamite/noctalia/config.toml)" && \
+    for f in hyprland labwc niri; do \
+        f=/usr/share/xdg-desktop-portal/$f-portals.conf && \
+        sed -i -e '/portal\.Secret=/d' -e '/^default=/a org.freedesktop.impl.portal.Secret=oo7-portal' "$f" && \
+        grep -qx 'org.freedesktop.impl.portal.Secret=oo7-portal' "$f" || exit 1; \
+    done && \
+    ! grep -riE 'kwallet|dolphin|ScarletTree|plasma' xdg/hypr niri xdg/labwc /usr/share/adamite
+
+# Start the desktop portal with the session. Otherwise the first app to use it starts it, and
+# that app's keyring request fails because it comes before the oo7 backend is ready.
+RUN systemctl --global add-wants graphical-session.target xdg-desktop-portal.service
+
+# Dark by default: settings.ini is for GTK 3 apps such as Thunar, color-scheme for GTK 4,
+# Flatpak apps and browsers. Users can still change both.
+RUN mkdir -p /etc/gtk-3.0 && test ! -e /etc/gtk-3.0/settings.ini && \
+    printf '[Settings]\ngtk-application-prefer-dark-theme=1\n' > /etc/gtk-3.0/settings.ini && \
+    printf "[org.gnome.desktop.interface]\ncolor-scheme='prefer-dark'\n" \
+        > /usr/share/glib-2.0/schemas/zz-adamite.gschema.override && \
+    glib-compile-schemas --strict /usr/share/glib-2.0/schemas && \
+    test "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.interface color-scheme)" = "'prefer-dark'"
+
+# Noctalia already locks the screen, handles idling and draws the wallpaper.
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    bash /tmp/image-packages.sh install wayland-tools && \
+    dnf -y remove swaylock swayidle swaybg && \
+    rm /usr/share/dbus-1/services/fr.emersion.mako.service \
+       /usr/share/dbus-1/services/org.knopwob.dunst.service
+
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    bash /tmp/image-packages.sh install foot && \
+    cd /usr/share/applications && \
+    sed -i 's/^Exec=foot$/Exec=adamite-foot/' foot.desktop && \
+    grep -qx 'Exec=adamite-foot' foot.desktop && \
+    for f in footclient.desktop foot-server.desktop; do \
+        ! grep -q '^NoDisplay=' "$f" && \
+        sed -i '/^\[Desktop Entry\]$/a NoDisplay=true' "$f" && \
+        test "$(grep -c '^NoDisplay=true$' "$f")" = 1 || exit 1; \
+    done
+COPY files/foot/foot.ini /etc/xdg/foot/foot.ini
+# The font it names isn't in this image; use the one installed below.
+RUN sed -i 's/^font=MesloLGS NF:/font=JetBrainsMono Nerd Font Mono:/' /etc/xdg/foot/foot.ini && \
+    grep -q '^font=JetBrainsMono' /etc/xdg/foot/foot.ini
+COPY --chmod=0755 files/foot/adamite-foot /usr/bin/adamite-foot
+COPY files/foot/adamite-foot@.socket files/foot/adamite-foot@.service /usr/lib/systemd/user/
+
+# Outside GNOME and KDE, Brave stores passwords unprotected unless it is told to use the keyring.
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    bash /tmp/image-packages.sh install brave && \
+    sed -i 's|^"$HERE/brave" "$@"|"$HERE/brave" --password-store=gnome-libsecret "$@"|' \
+        /opt/brave.com/brave-origin/brave-origin && \
+    grep -q -- '--password-store=gnome-libsecret' /opt/brave.com/brave-origin/brave-origin
+
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    bash /tmp/image-packages.sh install homebrew && \
+    systemctl enable brew-proxy-setup.service brew-proxy-fix-ownership.service \
+        brew-update.timer brew-upgrade.timer
+
+COPY files/nix/nix.mount /usr/lib/systemd/system/nix.mount
+COPY files/nix/adamite-nix.conf /usr/lib/tmpfiles.d/adamite-nix.conf
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=files/nix/adamite-nix.cil,target=/tmp/adamite-nix.cil \
+    bash /tmp/image-packages.sh install nix && \
+    semodule -i /tmp/adamite-nix.cil && \
+    install -d -m 0755 /nix/var/nix/daemon-socket /nix/var/nix/builds && \
+    systemctl enable nix-daemon.socket
+
+COPY files/netbird.service /usr/lib/systemd/system/netbird.service
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    bash /tmp/image-packages.sh install netbird && \
+    chmod 0600 /etc/sysconfig/netbird && \
+    systemctl enable netbird.service
+
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    bash /tmp/image-packages.sh install ffmpeg
+
+RUN v=3.8.1 && \
+    curl -fsSLo /tmp/hex.rpm \
+        "https://github.com/anomalyco/hex/releases/download/v$v/hex-$v-linux-x64.rpm" && \
+    echo '752b5a1c204bee98fa60e93736702e8e1c1d4d210da4830e90e1e89cb74216de  /tmp/hex.rpm' | \
+        sha256sum -c --quiet && \
+    dnf -y install --setopt=install_weak_deps=False /tmp/hex.rpm && \
+    rm /tmp/hex.rpm
+
+COPY files/fontconfig/50-adamite-bitmap-emoji.conf /etc/fonts/conf.d/
+RUN emoji=https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-unicode18_0/2D/fonts && \
+    nerd=https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.tar.xz && \
+    e=/usr/share/fonts/adamite/noto-color-emoji && j=/usr/share/fonts/adamite/jetbrains-mono-nerd && \
+    mkdir -p "$e" "$j" && \
+    curl -fsSLo "$e/NotoColorEmoji.ttf" "$emoji/NotoColorEmoji.ttf" && \
+    curl -fsSLo "$e/LICENSE" "$emoji/LICENSE" && \
+    curl -fsSLo /tmp/nerd.tar.xz "$nerd" && \
+    printf '%s  %s\n' \
+        15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44 "$e/NotoColorEmoji.ttf" \
+        6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2 "$e/LICENSE" \
+        04d5e8f903693f9dd13e16f867e994834e681eb3c72c0d337a770dcda09010cf /tmp/nerd.tar.xz | \
+        sha256sum -c --quiet && \
+    tar -xJf /tmp/nerd.tar.xz -C "$j" OFL.txt \
+        JetBrainsMonoNerdFontMono-Regular.ttf JetBrainsMonoNerdFontMono-Bold.ttf \
+        JetBrainsMonoNerdFontMono-Italic.ttf JetBrainsMonoNerdFontMono-BoldItalic.ttf && \
+    rm /tmp/nerd.tar.xz && \
+    fc-cache -f && \
+    test "$(fc-match -f '%{file}' emoji)" = "$e/NotoColorEmoji.ttf" && \
+    test "$(fc-match -f '%{file}' 'JetBrainsMono Nerd Font Mono')" = "$j/JetBrainsMonoNerdFontMono-Regular.ttf"
+
+# Last, since it names units from the packages above.
+COPY files/fedora-bootc/10-adamite.preset /usr/lib/systemd/system-preset/10-adamite.preset
+RUN systemctl preset $(awk '/^(en|dis)able/ { print $2 }' /usr/lib/systemd/system-preset/10-adamite.preset)
+
+# Fail if a package brings KDE or Qt back in.
+RUN ! rpm -qa | grep -iE '^(kf[56]|kde|plasma|breeze|dolphin|kio|kwin|kwallet|pam-kwallet|qt[56])'
+
+# Cleanup (leave this here)
+RUN rm -rf /var && \
+    mkdir -p /var/tmp
