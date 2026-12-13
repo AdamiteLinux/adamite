@@ -29,7 +29,15 @@ if ! sha256sum -c --status <<<"$fedora_sha256  $fedora_iso" 2>/dev/null; then
 fi
 
 cp -- "$repo/files/fedora-bootc/ks.cfg" "$work/"
-podman push --quiet "$image" "oci:$work/adamite:adamite"
+# Repack the image with the chunkah it ships, because its lower layers still hold what later steps
+# deleted, like Fedora's kernel. /sysroot is only a second copy of Fedora's files for ostree, and
+# the dropped labels describe that copy.
+podman run --rm --network=none --security-opt label=disable \
+    --mount "type=image,src=$image,dst=/rootfs" --volume "$work:/work" \
+    --env CHUNKAH_CONFIG_STR="$(podman image inspect --format '{{json .Config}}' "$image")" \
+    "$image" chunkah build --rootfs /rootfs --prune /sysroot/ --compressed \
+    --label ostree.commit- --label ostree.final-diffid- --label ostree.linux- \
+    --label rpmostree.inputhash- --output oci:/work/adamite --tag adamite
 ln -- "$fedora_iso" "$work/fedora.iso"
 
 # The boot menu is on the ISO twice, for BIOS and UEFI, and again in the UEFI boot partition.
