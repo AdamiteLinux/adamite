@@ -209,6 +209,13 @@ RUN emoji=https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-u
 COPY files/branding/usr/share/fastfetch/ /usr/share/fastfetch/
 COPY files/fedora-bootc/fastfetch.jsonc /etc/xdg/fastfetch/config.jsonc
 
+# fedora-bootc can run programs built for 17 kinds of processor. Keep ARM, x86, RISC-V and
+# LoongArch. qemu-user-static is empty and only requires all of them.
+# The Amazon cloud library is only there so that sos can upload its reports to Amazon S3.
+RUN dnf -y remove qemu-user-static \
+        qemu-user-static-{alpha,hexagon,hppa,m68k,microblaze,mips,or1k,ppc,s390x,sh4,sparc,xtensa} \
+        python3-boto3 python3-botocore python3-s3transfer
+
 # Last, since it names units from the packages above.
 COPY files/fedora-bootc/10-adamite.preset /usr/lib/systemd/system-preset/10-adamite.preset
 RUN systemctl preset $(awk '/^(en|dis)able/ { print $2 }' /usr/lib/systemd/system-preset/10-adamite.preset)
