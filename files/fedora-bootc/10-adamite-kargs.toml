@@ -1,4 +1,8 @@
-# quiet keeps kernel messages from printing over the text login screen. The rest keeps the
-# open NVIDIA driver's competitors off the GPU from the initramfs on, and turns on the Intel
-# IOMMU, which Easy Anti-Cheat v2 checks for.
-kargs = ["quiet", "rd.driver.blacklist=nouveau,nova_core", "modprobe.blacklist=nouveau,nova_core", "intel_iommu=on"]
+# quiet keeps kernel messages from printing over the text login screen, and the blacklists keep
+# the open NVIDIA driver's competitors off the GPU from the initramfs on. Easy Anti-Cheat v2
+# looks for the rest on the command line itself; turning kexec off also rules out kdump.
+# With lockdown, the NVIDIA driver only loads while Secure Boot is on.
+kargs = [
+    "quiet", "rd.driver.blacklist=nouveau,nova_core", "modprobe.blacklist=nouveau,nova_core",
+    "intel_iommu=on", "iommu.passthrough=0", "lockdown=integrity", "sysctl.kernel.kexec_load_disabled=1",
+]

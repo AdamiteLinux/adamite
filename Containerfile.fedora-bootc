@@ -2,6 +2,7 @@
 # switching an Anatase or Adamite system to it leaves that system unable to boot.
 # Build it with:
 #   podman build -f Containerfile.fedora-bootc -t localhost/adamite-experimental .
+# files/fedora-bootc/ks.cfg explains how to install it.
 # Blocks without a comment are the same as in Containerfile, which explains them.
 
 # Fedora's kernel with Universal Blue's prebuilt open NVIDIA modules. Easy Anti-Cheat v2
@@ -44,7 +45,7 @@ RUN --mount=type=bind,from=nvidia,source=/rpms,target=/tmp/nvidia \
     depmod "$kernel" && \
     modinfo -k "$kernel" -F signer nvidia | grep -qx 'ublue kernel'
 COPY files/fedora-bootc/10-adamite-kargs.toml /usr/lib/bootc/kargs.d/10-adamite.toml
-COPY files/fedora-bootc/60-adamite-kexec.conf /usr/lib/sysctl.d/60-adamite-kexec.conf
+COPY files/fedora-bootc/systemd-remount-fs.conf /usr/lib/systemd/system/systemd-remount-fs.service.d/10-adamite.conf
 
 # A text login screen. Its PAM setup already calls pam_oo7, which unlocks the oo7 keyring with
 # the login password.
