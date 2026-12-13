@@ -16,7 +16,7 @@ RUN sed -i -e 's/^NAME=.*/NAME="Adamite"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Ad
         /usr/lib/os-release
 
 # What a laptop needs on top of fedora-bootc: graphics, sound, Wi-Fi, Bluetooth, a firewall,
-# heat management, Flatpak and fonts. The firmware list covers Intel laptops; fedora-bootc
+# heat management, Flatpak, fonts and fastfetch. The firmware list covers Intel laptops; fedora-bootc
 # already has the GPU firmware.
 RUN dnf -y install --setopt=install_weak_deps=False \
         mesa-dri-drivers mesa-vulkan-drivers mesa-va-drivers libva-intel-media-driver \
@@ -25,7 +25,7 @@ RUN dnf -y install --setopt=install_weak_deps=False \
         bluez iwlbluetooth-firmware firewalld thermald upower zram-generator-defaults \
         flatpak xdg-utils xdg-user-dirs xdg-desktop-portal-gtk \
         glibc-langpack-en google-noto-sans-vf-fonts google-noto-sans-mono-vf-fonts \
-        default-fonts-cjk-sans default-fonts-other-sans zsh
+        default-fonts-cjk-sans default-fonts-other-sans zsh fastfetch
 
 # Only what the driver needs: no 32-bit libraries or CUDA tools. Flatpak apps such as Steam
 # bring their own copy. The driver's SELinux policy isn't in that image, so it comes from the
@@ -196,6 +196,9 @@ RUN emoji=https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-u
     fc-cache -f && \
     test "$(fc-match -f '%{file}' emoji)" = "$e/NotoColorEmoji.ttf" && \
     test "$(fc-match -f '%{file}' 'JetBrainsMono Nerd Font Mono')" = "$j/JetBrainsMonoNerdFontMono-Regular.ttf"
+
+COPY files/branding/usr/share/fastfetch/ /usr/share/fastfetch/
+COPY files/fedora-bootc/fastfetch.jsonc /etc/xdg/fastfetch/config.jsonc
 
 # Last, since it names units from the packages above.
 COPY files/fedora-bootc/10-adamite.preset /usr/lib/systemd/system-preset/10-adamite.preset

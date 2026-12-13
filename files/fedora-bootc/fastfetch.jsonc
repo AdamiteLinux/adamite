@@ -1,0 +1,18 @@
+{
+    // The same look as normal Adamite, whose layout comes from Anatase.
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/master/doc/json_schema.json",
+    "logo": {
+        "type": "file",
+        "source": "/usr/share/fastfetch/logos/anatase.txt"
+    },
+    "display": {
+        "color": {
+            "keys": "38;2;64;224;208",
+            "title": "38;2;64;224;208"
+        }
+    },
+    "modules": [
+        "Title", "Separator", "OS", "Host", "Kernel", "Uptime", "DE", "WM", "Shell", "Locale", "Break",
+        "CPU", "GPU", "Memory", "Swap", "LocalIp", "Battery", "PowerAdapter", "Break", "Colors"
+    ]
+}
