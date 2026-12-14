@@ -1,4 +1,4 @@
-# quiet keeps kernel messages from printing over the text login screen, and the blacklists keep
+# quiet keeps kernel messages from printing over the text login, and the blacklists keep
 # the open NVIDIA driver's competitors off the GPU from the initramfs on. Easy Anti-Cheat v2
 # looks for the rest on the command line itself; turning kexec off also rules out kdump.
 # With lockdown, the NVIDIA driver only loads while Secure Boot is on.

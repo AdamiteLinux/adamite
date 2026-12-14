@@ -56,14 +56,16 @@ RUN --mount=type=bind,from=ogc,source=/rpms,target=/tmp/nvidia \
 COPY files/fedora-bootc/10-adamite-kargs.toml /usr/lib/bootc/kargs.d/10-adamite.toml
 COPY files/fedora-bootc/systemd-remount-fs.conf /usr/lib/systemd/system/systemd-remount-fs.service.d/10-adamite.conf
 
-# A text login screen. Its PAM setup already calls pam_oo7, which unlocks the oo7 keyring with
-# the login password.
-RUN dnf -y install --setopt=install_weak_deps=False \
-        greetd greetd-selinux tuigreet oo7-daemon oo7-portal pam_oo7 \
-        Thunar f45-backgrounds-base && \
+# Adamite's own login screen, which has a touch keyboard. It brings greetd, whose PAM setup already
+# calls pam_oo7, which unlocks the oo7 keyring with the login password.
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    bash /tmp/image-packages.sh install greeter && \
+    dnf -y install --setopt=install_weak_deps=False \
+        oo7-daemon oo7-portal pam_oo7 Thunar f45-backgrounds-base && \
     systemctl --global enable oo7-daemon.service
 COPY files/fedora-bootc/greetd.toml /etc/greetd/config.toml
-COPY files/fedora-bootc/adamite-tuigreet.conf /usr/lib/tmpfiles.d/adamite-tuigreet.conf
+COPY files/fedora-bootc/greetd-fallback.conf /usr/lib/systemd/system/greetd.service.d/10-adamite.conf
 
 COPY files/noctalia.service /usr/lib/systemd/user/noctalia.service
 COPY files/hypr/hyprland.lua /etc/xdg/hypr/hyprland.lua

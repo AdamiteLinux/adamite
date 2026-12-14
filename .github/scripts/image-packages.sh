@@ -68,6 +68,10 @@ define_batch() {
                 gtk3 python3-gobject-base # gtk-launch and the overview app catalog
             )
             ;;
+        greeter) # Only in the experimental image, so it isn't in the list above
+            add_adamite_repo adamite-greeter
+            packages=(adamite-greeter)
+            ;;
         sway-labwc)
             packages=(sway sway-config-minimal labwc xdg-desktop-portal-wlr)
             ;;
