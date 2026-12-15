@@ -5,24 +5,29 @@
 
 # Adamite
 
-Adamite is a bootable Fedora image based on [Anatase](https://anatase.org/), with five desktops on the same install. **Plasma is the default.** At login you can also pick **Hyprland, niri, Sway or labwc**, each with the [Noctalia](https://noctalia.dev/) shell and Adamite's turquoise theme. Anatase still provides the kernel, drivers, handheld Gamemode and updater.
+Adamite is a bootable image built on Fedora's own [fedora-bootc](https://docs.fedoraproject.org/en-US/bootc/), made for handhelds and controllers. It has no KDE. At Adamite's touch-friendly login screen you pick **niri, Hyprland or labwc**, each with the [Noctalia](https://noctalia.dev/) shell and Adamite's turquoise theme. The kernel is the Open Gaming Collective kernel with NVIDIA's open modules, from [Universal Blue](https://github.com/ublue-os/akmods).
 
-![Adamite Plasma desktop, captured in the release test VM](https://github.com/lutvzn/adamite/releases/download/image-signing-key/plasma.png)
+> **Adamite is no longer based on Anatase.** If you run the old Anatase-based Adamite, its next update replaces it with this image: Plasma, KWallet and Anatase's handheld tools go away. To keep them, run `sudo bootc switch i.anatase.org/anatase:stable` before updating.
 
-See [desktop sessions](#noctalia-hyprland-niri-sway-and-labwc) and [included apps](#extra-apps).
+See [desktop sessions](#noctalia-hyprland-niri-sway-and-labwc), [game controllers in niri](#game-controllers-in-niri) and [included apps](#extra-apps). Some sections below still describe the Anatase-based image and are being rewritten.
 
 ## Installing
-Start from an installed Anatase system. Run these commands on the host, not in a Space. To require an Adamite signature at install and on updates, follow [Verified installation](#verified-installation) instead of the plain switch below.
+
+Adamite installs onto a whole disk and erases it. Download the ISO from the latest run of **Actions → Build Experimental ISO** (the `adamite-experimental-iso` artifact; it needs a GitHub login and expires after 7 days), write it to a USB stick, and boot it. It starts a live niri session with the controller controls, and Adamite's installer opens in it.
+
+Secure Boot must be off, or Universal Blue's key enrolled, because the kernel is signed with Universal Blue's key.
+
+### Updating
 
 ```bash
-sudo bootc switch ghcr.io/lutvzn/adamite:latest
+sudo bootc upgrade
 ```
 
-Restart, then select a session at the login screen. `i.adamite.org/adamite` is a read-only front for the same image; use GHCR for verified installation.
+If you installed before Adamite was published to GHCR, point the system at it once: `sudo bootc switch ghcr.io/lutvzn/adamite:latest`. To require an Adamite signature on updates, follow [Verified installation](#verified-installation). `i.adamite.org/adamite` is a read-only front for the same image; use GHCR for verified installation.
 
 ### Go back
 
-To boot the previous deployment, run `sudo bootc rollback` and restart. To follow stock Anatase again, run `sudo bootc switch i.anatase.org/anatase:stable` and restart. These commands don't undo changes in your home directory: Noctalia settings and user compositor configs remain. If you picked an Adamite Plasma theme yourself, select a stock theme after switching back. Plasma on both images uses KWallet, so switching between them doesn't change your wallet. The Nix store in `/var/lib/nix` also stays behind; delete it with `sudo rm -rf /var/lib/nix` if you don't need it.
+To boot the previous deployment, run `sudo bootc rollback` and restart.
 
 ### Verified installation
 
