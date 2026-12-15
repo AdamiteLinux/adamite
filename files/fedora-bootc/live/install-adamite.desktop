@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Adamite
+Comment=Erase a disk and install Adamite on it
+Icon=system-software-install
+Exec=/usr/libexec/adamite-installer-live
+Terminal=false
+Categories=System;

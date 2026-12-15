@@ -1,0 +1,2 @@
+# The live system's user may do anything as root without a password, as on Fedora's live ISOs.
+liveuser ALL=(ALL) NOPASSWD: ALL

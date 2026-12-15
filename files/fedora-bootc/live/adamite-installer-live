@@ -1,0 +1,10 @@
+#!/bin/sh
+# Opens Adamite's installer as root on the live user's screen. sudo's session points XDG_RUNTIME_DIR
+# at root's own folder, so the display goes with its full path. The memory backend keeps root's
+# settings out of the user's folder, and GTK draws the way the installer was tested.
+case $WAYLAND_DISPLAY in
+    /*) display=$WAYLAND_DISPLAY ;;
+    *) display=$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ;;
+esac
+exec sudo -n env WAYLAND_DISPLAY="$display" GSETTINGS_BACKEND=memory GSK_RENDERER=cairo \
+    GSK_DEBUG=full-redraw adamite-installer

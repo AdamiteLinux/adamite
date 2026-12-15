@@ -73,6 +73,10 @@ define_batch() {
             add_adamite_repo adamite-greeter
             packages=(adamite-greeter)
             ;;
+        installer) # Only in the ISO's live system, so it isn't in the list above either
+            add_adamite_repo adamite-installer
+            packages=(adamite-installer)
+            ;;
         sway-labwc)
             packages=(sway sway-config-minimal labwc xdg-desktop-portal-wlr)
             ;;
