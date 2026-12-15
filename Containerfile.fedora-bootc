@@ -70,6 +70,8 @@ COPY files/fedora-bootc/greetd-fallback.conf /usr/lib/systemd/system/greetd.serv
 COPY files/noctalia.service /usr/lib/systemd/user/noctalia.service
 COPY files/hypr/hyprland.lua /etc/xdg/hypr/hyprland.lua
 COPY files/niri/config.kdl /etc/niri/config.kdl
+COPY --chmod=0755 files/niri/adamite-niri-gamepad /usr/libexec/adamite-niri-gamepad
+COPY files/niri/adamite-niri-gamepad.service /usr/lib/systemd/user/adamite-niri-gamepad.service
 COPY files/noctalia/config.toml /usr/share/adamite/noctalia/config.toml
 COPY files/noctalia/palettes/ /usr/share/adamite/noctalia/palettes/
 COPY files/noctalia/plugins/ /usr/share/adamite/noctalia-plugins/
@@ -77,11 +79,15 @@ COPY files/noctalia/adamite-noctalia.conf /usr/share/user-tmpfiles.d/adamite-noc
 RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
     --mount=type=bind,source=keys,target=/run/adamite-keys \
     bash /tmp/image-packages.sh install sessions && \
-    systemctl --global enable noctalia.service && \
+    systemctl --global enable noctalia.service adamite-niri-gamepad.service && \
     f=/usr/share/xdg-desktop-portal/niri-portals.conf && \
     ! grep -q FileChooser "$f" && \
     sed -i '/^default=/a org.freedesktop.impl.portal.FileChooser=gtk;' "$f" && \
     test "$(grep -c '^org.freedesktop.impl.portal.FileChooser=gtk;$' "$f")" = 1
+
+# Fedora's Steam device rules, as Anatase has: they give the logged-in session /dev/uinput, for the
+# controller's stick mouse in niri, and access to Steam's own controllers.
+RUN dnf -y install --setopt=install_weak_deps=False steam-devices
 
 RUN dnf -y install --setopt=install_weak_deps=False labwc xdg-desktop-portal-wlr
 COPY files/wayland-sessions/labwc.desktop /usr/share/wayland-sessions/

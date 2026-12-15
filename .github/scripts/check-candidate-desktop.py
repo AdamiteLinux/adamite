@@ -200,6 +200,25 @@ noctalia_msg() {
 """
 
 
+# Plugs in a virtual controller as root, presses the left stick in (L3), then unplugs it. udev gives the
+# logged-in session access to it, as it would to a real controller.
+CONTROLLER_L3 = """
+/usr/bin/python3 - <<'PY'
+import time
+from evdev import AbsInfo, UInput, ecodes as e
+axis = AbsInfo(0, -32768, 32767, 16, 128, 0)
+pad = UInput({e.EV_KEY: [e.BTN_SOUTH, e.BTN_EAST, e.BTN_THUMBL],
+              e.EV_ABS: [(e.ABS_X, axis), (e.ABS_Y, axis)]}, name="Adamite check controller")
+time.sleep(3)  # udev's ACL, then the service opening it
+for value in (1, 0):
+    pad.write(e.EV_KEY, e.BTN_THUMBL, value)
+    pad.syn()
+time.sleep(1)
+pad.close()
+print("pressed L3")
+PY
+"""
+
 # Read-only snapshot for the artifacts; listing wallets never opens one.
 WALLET_STATE = USER_ENV + """
 ls -la "$home/.local/share/kwalletd" 2>&1 || true
@@ -500,6 +519,14 @@ def desktops(vm):
         windows=$(niri_msg windows)
         ! grep -E '{foot}' <<< "$windows"
     """, 25)
+    vm.ready("niri: the controller service is running", USER_ENV + """
+        as_user systemctl --user is-active --quiet adamite-niri-gamepad.service
+        grep -F 'Adamite controller mouse' /proc/bus/input/devices
+    """, 25)
+    vm.check("niri: a virtual controller pressed L3", CONTROLLER_L3, 30)
+    vm.ready("niri: L3 on a controller opened the overview and its search", overview_search, 25)
+    vm.check("niri: a virtual controller pressed L3 again", CONTROLLER_L3, 30)
+    vm.ready("niri: L3 on a controller closed the overview", overview_closed, 25)
     wallet_open(vm, "niri")
     # GNOME's portal shares through niri itself; it brings oo7, which must stay off.
     vm.ready("niri: the live ScreenCast portal advertises monitor and window capture", USER_ENV + """

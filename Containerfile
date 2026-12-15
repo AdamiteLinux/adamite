@@ -116,11 +116,16 @@ RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image
 # the GTK portal, since GNOME's portal would need Nautilus for them. The portal depends on
 # oo7, whose Secret Service must stay off so KWallet remains the only one; the build fails
 # if a preset ever enables it.
+# In niri, a game controller moves focus and windows, and its right stick moves a virtual mouse
+# (adamite-niri-gamepad). It only reads controllers the session already has access to, and makes
+# the mouse through /dev/uinput, which Anatase's Steam device rules already open to the session.
 COPY files/noctalia.service /usr/lib/systemd/user/noctalia.service
 COPY files/xwaylandvideobridge-plasma-only.conf \
      /usr/lib/systemd/user/app-org.kde.xwaylandvideobridge@autostart.service.d/plasma-only.conf
 COPY files/hypr/hyprland.lua /etc/xdg/hypr/hyprland.lua
 COPY files/niri/config.kdl /etc/niri/config.kdl
+COPY --chmod=0755 files/niri/adamite-niri-gamepad /usr/libexec/adamite-niri-gamepad
+COPY files/niri/adamite-niri-gamepad.service /usr/lib/systemd/user/adamite-niri-gamepad.service
 COPY files/noctalia/config.toml /usr/share/adamite/noctalia/config.toml
 COPY files/noctalia/palettes/ /usr/share/adamite/noctalia/palettes/
 COPY files/noctalia/plugins/ /usr/share/adamite/noctalia-plugins/
@@ -128,7 +133,7 @@ COPY files/noctalia/adamite-noctalia.conf /usr/share/user-tmpfiles.d/adamite-noc
 RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
     --mount=type=bind,source=keys,target=/run/adamite-keys \
     bash /tmp/image-packages.sh install sessions && \
-    systemctl --global enable noctalia.service && \
+    systemctl --global enable noctalia.service adamite-niri-gamepad.service && \
     f=/usr/share/xdg-desktop-portal/niri-portals.conf && \
     ! grep -q FileChooser "$f" && \
     sed -i '/^default=/a org.freedesktop.impl.portal.FileChooser=gtk;' "$f" && \

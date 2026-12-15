@@ -66,6 +66,7 @@ define_batch() {
                 noctalia niri xwayland-satellite hyprland hyprpm xdg-desktop-portal-hyprland hyprland-guiutils
                 xdg-desktop-portal-gnome # niri's screen sharing
                 gtk3 python3-gobject-base # gtk-launch and the overview app catalog
+                python3-evdev python3-pyudev # niri's controller shortcuts
             )
             ;;
         greeter) # Only in the experimental image, so it isn't in the list above

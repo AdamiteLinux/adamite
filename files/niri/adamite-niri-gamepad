@@ -1,0 +1,211 @@
+#!/usr/bin/python3
+"""Drive niri with a game controller.
+
+Left stick: move focus (hold to keep moving). D-pad: move the window. L3 (press the left stick):
+overview. Right stick: mouse pointer, RB: left click, RT: right click. While an app that reads the
+controller itself has focus (OWN_CONTROLLER), only the pointer and clicks work.
+
+No device is grabbed, so the focused app sees the controller too. It's meant for the desktop:
+play games in a separate session. Controllers can come and go while it runs.
+"""
+import json
+import math
+import selectors
+import subprocess
+import time
+
+import evdev
+import pyudev
+from evdev import ecodes as e
+from evdev.uinput import UInputError
+
+FOCUS = {
+    "left": "focus-column-left",
+    "right": "focus-column-right",
+    "up": "focus-window-or-workspace-up",
+    "down": "focus-window-or-workspace-down",
+}
+MOVE = {
+    "left": "move-column-left",
+    "right": "move-column-right",
+    "up": "move-window-up-or-to-workspace-up",
+    "down": "move-window-down-or-to-workspace-down",
+}
+DPAD = {e.BTN_DPAD_LEFT: "left", e.BTN_DPAD_RIGHT: "right", e.BTN_DPAD_UP: "up", e.BTN_DPAD_DOWN: "down"}
+# Most controllers report the D-pad as a hat axis instead of buttons.
+HAT = {(e.ABS_HAT0X, -1): "left", (e.ABS_HAT0X, 1): "right", (e.ABS_HAT0Y, -1): "up", (e.ABS_HAT0Y, 1): "down"}
+CLICKS = {e.BTN_TR: e.BTN_LEFT, e.BTN_TR2: e.BTN_RIGHT}
+RT_AXES = (e.ABS_RZ, e.ABS_GAS)  # analog RT: ABS_GAS on Xbox controllers over Bluetooth
+# Apps that read the controller themselves: niri's actions leave them alone while they have focus.
+OWN_CONTROLLER = {"adamite-installer"}
+
+STICK_ON, STICK_OFF = 0.6, 0.3  # left stick: push past ON to move focus, back under OFF to re-arm
+REPEAT_FIRST, REPEAT = 0.4, 0.15  # seconds before a held left stick moves focus again
+DEADZONE, SPEED = 0.15, 1600  # right stick: pointer speed in pixels per second at full tilt
+TICK = 0.01  # seconds between pointer updates, only while a stick is pushed
+
+
+def niri(action):
+    focused = subprocess.run(["niri", "msg", "--json", "focused-window"],
+                             capture_output=True, text=True, timeout=5).stdout
+    try:
+        app_id = (json.loads(focused) or {}).get("app_id")
+    except ValueError:
+        app_id = None
+    if app_id not in OWN_CONTROLLER:
+        subprocess.run(["niri", "msg", "action", action], timeout=5)
+
+
+def stick_direction(x, y, current):
+    tilt = max(abs(x), abs(y))
+    if tilt < STICK_OFF:
+        return None
+    if tilt < STICK_ON:
+        return current
+    if abs(x) > abs(y):
+        return "left" if x < 0 else "right"
+    return "up" if y < 0 else "down"
+
+
+def pointer_speed(value):
+    if abs(value) < DEADZONE:
+        return 0.0
+    return math.copysign(((abs(value) - DEADZONE) / (1 - DEADZONE)) ** 2 * SPEED, value)
+
+
+class Pad:
+    def __init__(self, device):
+        self.device = device
+        self.ranges = {code: (info.min, info.max)
+                       for code, info in device.capabilities(absinfo=True).get(e.EV_ABS, [])}
+        self.axes = {}  # sticks from -1 to 1, triggers from 0 to 1
+        self.direction = None
+        self.repeat_at = 0.0
+        self.rest = [0.0, 0.0]  # pointer movement below one pixel, carried over
+
+    def axis(self, code, value):
+        low, high = self.ranges[code]
+        if high == low:
+            return 0.0
+        share = (value - low) / (high - low)
+        return share if code in RT_AXES else share * 2 - 1
+
+    def busy(self):
+        return self.direction or pointer_speed(self.axes.get(e.ABS_RX, 0)) or \
+            pointer_speed(self.axes.get(e.ABS_RY, 0))
+
+
+def open_gamepad(path):
+    try:
+        device = evdev.InputDevice(path)
+    except OSError:  # gone already, or not ours (no uaccess ACL): not a controller we can use
+        return None
+    if e.BTN_SOUTH in device.capabilities().get(e.EV_KEY, []):
+        return device
+    device.close()
+    return None
+
+
+def open_mouse():
+    try:
+        return evdev.UInput({e.EV_REL: [e.REL_X, e.REL_Y], e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT]},
+                            name="Adamite controller mouse")
+    except (OSError, UInputError):
+        print("No access to /dev/uinput, so the right stick won't move the pointer", flush=True)
+        return None
+
+
+def main():
+    selector = selectors.DefaultSelector()
+    mouse = open_mouse()
+
+    def click(button, down):
+        if mouse:
+            mouse.write(e.EV_KEY, button, int(down))
+            mouse.syn()
+
+    def add(path):
+        # A pad plugged in during startup is both listed and announced by udev.
+        if any(isinstance(key.data, Pad) and key.data.device.path == path
+               for key in selector.get_map().values()):
+            return
+        device = open_gamepad(path)
+        if device:
+            selector.register(device, selectors.EVENT_READ, Pad(device))
+            print(f"Using {device.name} ({path})", flush=True)
+
+    monitor = pyudev.Monitor.from_netlink(pyudev.Context())
+    monitor.filter_by("input")
+    monitor.start()
+    selector.register(monitor, selectors.EVENT_READ)
+    for path in evdev.list_devices():
+        add(path)
+
+    last_tick = time.monotonic()
+    while True:
+        pads = [key.data for key in selector.get_map().values() if key.data]
+        ready = selector.select(TICK if any(pad.busy() for pad in pads) else None)
+        for key, _ in ready:
+            if key.fileobj is monitor:
+                udev_device = monitor.poll(0)
+                if udev_device is not None and udev_device.action == "add":
+                    node = udev_device.device_node or ""
+                    if node.startswith("/dev/input/event"):
+                        add(node)
+                continue
+            pad = key.data
+            try:
+                events = list(pad.device.read())
+            except OSError:  # unplugged: also stop a pointer or focus move it left running
+                selector.unregister(pad.device)
+                pad.device.close()
+                pad.axes.clear()
+                pad.direction = None
+                continue
+            for event in events:
+                if event.type == e.EV_KEY:
+                    if event.code in CLICKS:
+                        click(CLICKS[event.code], event.value)
+                    elif event.value == 1 and event.code in DPAD:
+                        niri(MOVE[DPAD[event.code]])
+                    elif event.value == 1 and event.code == e.BTN_THUMBL:
+                        niri("toggle-overview")
+                elif event.type == e.EV_ABS:
+                    if (event.code, event.value) in HAT:
+                        niri(MOVE[HAT[event.code, event.value]])
+                    elif event.code in pad.ranges:
+                        value = pad.axis(event.code, event.value)
+                        if event.code in RT_AXES:
+                            was = pad.axes.get(event.code, 0) > 0.5
+                            if was != (value > 0.5):
+                                click(e.BTN_RIGHT, not was)
+                        pad.axes[event.code] = value
+            direction = stick_direction(pad.axes.get(e.ABS_X, 0), pad.axes.get(e.ABS_Y, 0), pad.direction)
+            if direction != pad.direction:
+                pad.direction = direction
+                if direction:
+                    niri(FOCUS[direction])
+                    pad.repeat_at = time.monotonic() + REPEAT_FIRST
+
+        now = time.monotonic()
+        elapsed, last_tick = min(now - last_tick, 0.05), now
+        for pad in pads:
+            if pad.direction and now >= pad.repeat_at:
+                niri(FOCUS[pad.direction])
+                pad.repeat_at = now + REPEAT
+            if not mouse:
+                continue
+            move = []
+            for i, code in enumerate((e.ABS_RX, e.ABS_RY)):
+                pad.rest[i] += pointer_speed(pad.axes.get(code, 0)) * elapsed
+                step = int(pad.rest[i])
+                pad.rest[i] -= step
+                move.append(step)
+            if any(move):
+                mouse.write(e.EV_REL, e.REL_X, move[0])
+                mouse.write(e.EV_REL, e.REL_Y, move[1])
+                mouse.syn()
+
+
+if __name__ == "__main__":
+    main()
