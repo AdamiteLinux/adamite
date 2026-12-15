@@ -161,7 +161,7 @@ class Machine:
 
 
 # Execute against the actual user's already-running Wayland session. setpriv
-# avoids opening a second PAM/logind session or triggering the KWallet PAM hook.
+# avoids opening a second PAM/logind session.
 USER_ENV = f"""
 uid=$(id -u {USER})
 home=$(getent passwd {USER} | cut -d: -f6)
@@ -255,7 +255,7 @@ def login(vm, service, password, attempts=3):
 
 def greeter(vm, service):
     vm.ready(f"{service} greeter on the VM display", f"""
-        systemctl is-active --quiet display-manager.service
+        systemctl is-active --quiet greetd.service
         session=$(loginctl show-seat seat0 -p ActiveSession --value)
         test -n "$session"
         test "$(loginctl show-session "$session" -p Name --value)" = {service}
@@ -265,45 +265,20 @@ def greeter(vm, service):
     time.sleep(3)
 
 
-def plasma_lock(vm, password):
-    saver = "as_user busctl --user --timeout=5s call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver"
-    vm.check("Locking Plasma through its screen locker", USER_ENV + f"{saver} Lock")
-    vm.ready("Plasma lock screen active", USER_ENV + f"test \"$({saver} GetActive)\" = 'b true'", 25)
-    vm.password("wrong" + password)
-    time.sleep(3)
-    vm.check("Plasma rejected the incorrect unlock password", USER_ENV + f"test \"$({saver} GetActive)\" = 'b true'")
-    vm.password(password)
-    vm.ready("Plasma unlocked with the account password", USER_ENV + f"test \"$({saver} GetActive)\" = 'b false'", 25)
-
-
-def wallet_open(vm, desktop):
-    # ksecretd holds the wallet PAM opened; ask its Secret Service, since the
-    # kwalletd6 shim reports a new, empty wallet as closed. Reading these
-    # properties never prompts or unlocks.
-    vm.ready(f"{desktop}: login made the KWallet available without a prompt", USER_ENV + """
-        collection() {
-            as_user busctl --user --timeout=6s get-property org.freedesktop.secrets \\
-                /org/freedesktop/secrets/aliases/default org.freedesktop.Secret.Collection "$1"
-        }
-        test "$(collection Label)" = 's "kdewallet"'
-        test "$(collection Locked)" = 'b false'
-    """, 35)
-
-
 def brave(vm, desktop):
     vm.check(f"{desktop}: starting installed Brave Origin on Wayland", USER_ENV + """
         test -x /var/opt/brave.com/brave-origin/brave-origin
         as_user systemd-run --user --quiet --collect --unit=adamite-candidate-brave \\
             /usr/bin/brave-origin --ozone-platform=wayland --no-first-run --no-default-browser-check about:blank
     """)
-    vm.ready(f"{desktop}: the running Brave executable received the KWallet 6 backend from its launcher", USER_ENV + """
+    vm.ready(f"{desktop}: the running Brave executable uses the GNOME keyring from its launcher", USER_ENV + """
         # The package launcher may wrap rather than exec the browser. Inspect
         # the real browser process in the transient service, not the shell.
         group=$(as_user systemctl --user show adamite-candidate-brave -p ControlGroup --value)
         test -n "$group"
         for pid in $(cat "/sys/fs/cgroup$group/cgroup.procs"); do
             if [[ $(readlink "/proc/$pid/exe") == /usr/lib/opt/brave.com/brave-origin/brave ]] &&
-                tr '\\0' '\\n' < "/proc/$pid/cmdline" | grep -Fx -- --password-store=kwallet6; then
+                tr '\\0' '\\n' < "/proc/$pid/cmdline" | grep -Fx -- --password-store=gnome-libsecret; then
                 exit 0
             fi
         done
@@ -379,94 +354,25 @@ def desktops(vm):
         test "$NAME" = Adamite
         bootc status
     """)
-    service = vm.check("Candidate display manager", """
-        unit=$(systemctl show display-manager.service -p Id --value)
-        case "$unit" in plasmalogin.service|sddm.service) echo "${unit%.service}";; *) exit 1;; esac
-    """)
+    service = "greetd"
+    vm.check("Candidate login is the greetd greeter", "systemctl is-enabled --quiet greetd.service")
     password = secrets.token_hex(8)
-    # Test-only user, on the installed disk only. The test disk boots to
-    # multi-user.target, so the stock greeter first starts with this account
-    # already present; don't enable autologin.
-    vm.check("Creating the disposable guest account before the greeter starts", f"""
-        ! systemctl is-active --quiet display-manager.service
-        # Test disk only: log KWallet's PAM unlock so wallet failures show why.
-        mkdir -p /etc/xdg/QtProject
-        printf '[Rules]\\nkf.wallet*.debug=true\\n' > /etc/xdg/QtProject/qtlogging.ini
+    # Test-only user, on the installed disk only. The greeter starts once
+    # graphical.target does, so the user and the niri preselection must exist first.
+    vm.check("Creating the disposable guest account and preselecting niri", f"""
+        ! systemctl is-active --quiet greetd.service
         useradd --create-home --comment Adamite {USER}
         printf '%s:%s\\n' {USER} {password} | chpasswd
+        greeter_home=$(getent passwd greetd | cut -d: -f6)
+        state="$greeter_home/.local/share/adamite-greeter/state.json"
+        install -d -o greetd -g greetd "${{state%/*}}"
+        printf '{{"last_user": "%s", "sessions": {{"%s": "niri"}}}}\\n' {USER} {USER} > "$state"
+        chown greetd: "$state"
+        test -r /usr/share/wayland-sessions/niri.desktop
         systemctl start --no-block graphical.target
     """, 25)
     nix(vm)
-    plasma = login(vm, service, password)
-    vm.ready("Plasma finished starting, with KWin and Adamite's look and feel", USER_ENV + """
-        test -S "$runtime/bus"
-        # Startup is done once the splash exits; testing earlier races it.
-        as_user systemctl --user is-active --quiet plasma-workspace.target
-        splash=$(as_user systemctl --user show plasma-ksplash.service -p ActiveState --value)
-        [[ $splash != activating && $splash != active ]]
-        as_user busctl --user --timeout=5s status org.kde.plasmashell >/dev/null
-        as_user busctl --user --timeout=5s status org.kde.KWin >/dev/null
-        if pgrep -u "$uid" -x noctalia; then
-            echo 'Noctalia must not run in Plasma.'
-            exit 1
-        fi
-        config() { as_user systemd-run --user --quiet --pipe --wait --collect kreadconfig6 --file kdeglobals "$@"; }
-        look=$(config --group KDE --key LookAndFeelPackage)
-        scheme=$(config --group General --key ColorScheme)
-        case "$look:$scheme" in
-            org.adamite.adamite.desktop:AdamiteDark|org.adamite.adamitelight.desktop:AdamiteLight) ;;
-            *) printf 'Unexpected look and feel: %s / %s\\n' "$look" "$scheme"; exit 1;;
-        esac
-    """)
-    vm.ready("Plasma: the panel pins Brave Origin, Dolphin and foot", USER_ENV + """
-        launchers=applications:brave-origin.desktop,applications:org.kde.dolphin.desktop,applications:foot.desktop
-        grep -Fqx "launchers=$launchers" "$home/.config/plasma-org.kde.plasma.desktop-appletsrc"
-    """, 30)
-    plasma_lock(vm, password)
-    time.sleep(1)
-    image = vm.screenshot("plasma.png")
-    # A drawn desktop has a wallpaper; a blank or text screen has few colours.
-    if image.getcolors(256) is not None:
-        raise RuntimeError("The Plasma screenshot is nearly blank; the VM's 3D display may not be drawing")
-    print(f"Captured the unlocked Plasma desktop ({image.width}x{image.height})", flush=True)
-    wallet_open(vm, "Plasma")
-    brave(vm, "Plasma")
-    vm.ready("Plasma: the live ScreenCast portal advertises monitor capture", USER_ENV + """
-        types=$(as_user busctl --user --timeout=8s get-property org.freedesktop.portal.Desktop \\
-            /org/freedesktop/portal/desktop org.freedesktop.portal.ScreenCast AvailableSourceTypes)
-        test "${types%% *}" = u
-        test $(( ${types#* } & 1 )) -eq 1
-    """, 35)
-
-    vm.check("Ending Plasma and preselecting niri in the real greeter", f"""
-        systemctl stop display-manager.service
-        if loginctl show-session {shlex.quote(plasma)} >/dev/null 2>&1; then
-            loginctl terminate-session {shlex.quote(plasma)}
-        fi
-        # Do not reuse the retired session's graphical environment or wallet.
-        if systemctl is-active --quiet user@$(id -u {USER}).service; then
-            loginctl terminate-user {USER}
-            systemctl stop user@$(id -u {USER}).service
-        fi
-        # The greeter's compositor is a user service of its own account and
-        # outlives the display manager; stop it so the new greeter gets the display.
-        systemctl stop "user@$(id -u {service}).service"
-        test -r /usr/share/wayland-sessions/niri.desktop
-        if [[ {service} == plasmalogin ]]; then
-            greeter_home=$(getent passwd plasmalogin | cut -d: -f6)
-            rm -f "$greeter_home/.local/state/plasma-login-greeterstaterc" \\
-                  "$greeter_home/.config/plasma-login-greeterstaterc"
-            kwriteconfig6 --file /etc/plasmalogin.conf --group Greeter --key PreselectedSession niri.desktop
-        else
-            greeter_home=$(getent passwd sddm | cut -d: -f6)
-            printf '[Last]\\nUser=%s\\nSession=niri.desktop\\n' {USER} > "$greeter_home/state.conf"
-            chown sddm: "$greeter_home/state.conf"
-        fi
-        systemctl start --no-block display-manager.service
-    """, 60)
     niri = login(vm, service, password)
-    if niri == plasma:
-        raise RuntimeError("Greeter reused the old Plasma session")
     vm.ready("niri is displaying the live Noctalia bar with Adamite's defaults", NIRI_ENV + """
         as_user systemctl --user is-active --quiet niri.service
         as_user systemctl --user is-active --quiet noctalia.service
@@ -477,7 +383,12 @@ def desktops(vm):
         # Outside the overview the bundled plugin keeps the dock hidden.
         test "$(noctalia_msg config-get dock.enabled)" = false
     """)
-    vm.screenshot("niri.png")
+    time.sleep(1)
+    image = vm.screenshot("niri.png")
+    # A drawn desktop has a wallpaper; a blank or text screen has few colours.
+    if image.getcolors(256) is not None:
+        raise RuntimeError("The niri screenshot is nearly blank; the VM's 3D display may not be drawing")
+    print(f"Captured the niri desktop ({image.width}x{image.height})", flush=True)
     windows = NIRI_ENV + "\nniri_msg windows"
     foot = r'''"app_id" *: *"foot"'''
     vm.key("meta_l", "t")
@@ -527,7 +438,6 @@ def desktops(vm):
     vm.ready("niri: L3 on a controller opened the overview and its search", overview_search, 25)
     vm.check("niri: a virtual controller pressed L3 again", CONTROLLER_L3, 30)
     vm.ready("niri: L3 on a controller closed the overview", overview_closed, 25)
-    wallet_open(vm, "niri")
     # GNOME's portal shares through niri itself; it brings oo7, which must stay off.
     vm.ready("niri: the live ScreenCast portal advertises monitor and window capture", USER_ENV + """
         types=$(as_user busctl --user --timeout=8s get-property org.freedesktop.portal.Desktop \\

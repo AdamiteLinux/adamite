@@ -69,9 +69,9 @@ verified_copy() {
 # into the same GHCR repository; the digest's signature stays there in place.
 verified_copy "$repo@$digest" "$candidate"
 if [[ ! -f $tmp/published.pub ]]; then
-    gh release create "$key_release" "$tmp/adamite-image.pub" "$CANDIDATE_OUTPUT/plasma.png" \
+    gh release create "$key_release" "$tmp/adamite-image.pub" "$CANDIDATE_OUTPUT/niri.png" \
         --target "$GITHUB_SHA" --prerelease --title 'Image signature verification' \
-        --notes 'Adamite image verification key and a Plasma screenshot from the first validated release. See the README for installation instructions.'
+        --notes 'Adamite image verification key and a niri screenshot from the first validated release. See the README for installation instructions.'
 fi
 verified_copy "$repo@$digest" "$IMAGE"
 
