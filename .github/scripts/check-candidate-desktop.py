@@ -150,12 +150,15 @@ class Machine:
         return output
 
     def boot(self):
-        # GRUB shows its menu for 1 s and reads the serial lines too; a probe typed
-        # then stops the countdown ('e' opens the editor). Stay quiet until it boots.
+        # GRUB reads the serial lines too, and a probe typed at its menu stops the
+        # boot ('e' opens its editor). The kernel is quiet, so stay silent until the
+        # login prompt on ttyS0 shows Linux is up; if it never shows, probe anyway.
         log = self.artifacts / "serial.log"
-        wait_for("GRUB's menu on the serial console", 90,
-                 lambda: (log.exists() and b"GRUB" in log.read_bytes(), "not shown yet"))
-        time.sleep(5)
+        try:
+            wait_for("the serial login prompt", 150,
+                     lambda: (log.exists() and b" login: " in log.read_bytes(), "not shown yet"))
+        except RuntimeError as error:
+            print(f"{error}; probing anyway", flush=True)
 
         def probe():
             try:
