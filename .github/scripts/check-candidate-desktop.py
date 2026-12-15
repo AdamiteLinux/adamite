@@ -150,6 +150,13 @@ class Machine:
         return output
 
     def boot(self):
+        # GRUB shows its menu for 1 s and reads the serial lines too; a probe typed
+        # then stops the countdown ('e' opens the editor). Stay quiet until it boots.
+        log = self.artifacts / "serial.log"
+        wait_for("GRUB's menu on the serial console", 90,
+                 lambda: (log.exists() and b"GRUB" in log.read_bytes(), "not shown yet"))
+        time.sleep(5)
+
         def probe():
             try:
                 status, output = self.run("systemctl is-active --quiet systemd-logind.service", 2)
