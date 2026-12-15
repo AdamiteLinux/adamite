@@ -54,9 +54,6 @@ for path in /nix/store/x-y/bin/z /var/lib/nix/store/x-y/bin/z; do
     [[ $(matchpathcon -n "$path") == *:bin_t:* ]]
 done
 [[ $(matchpathcon -n /nix/var/nix/db) == *:var_lib_t:* ]]
-printf '\nChecking Sway with --validate\n'
-as_user env WLR_BACKENDS=headless WLR_RENDERER=pixman sway --validate --config /etc/sway/config
-
 printf '\nChecking labwc with its headless compositor\n'
 sh -n /etc/xdg/labwc/autostart
 test -s /etc/xdg/labwc/rc.xml

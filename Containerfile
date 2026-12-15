@@ -1,127 +1,71 @@
-FROM i.anatase.org/anatase:stable
+# Adamite: Fedora's own bootc image with niri and Noctalia, and no KDE. Anatase-based systems
+# cannot switch to it; it installs cleanly from files/fedora-bootc/ks.cfg.
+# Build it with:
+#   podman build -f Containerfile -t localhost/adamite .
 
-# Show "Adamite" as the OS name (System Settings, fastfetch).
-# Only the display names change: ID, VARIANT_ID and the rest stay Anatase's, so tools and the
-# updater that check for Anatase keep working and rebasing back stays clean.
-RUN sed -i -e 's/^NAME=.*/NAME="Adamite"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Adamite"/' \
+# The Open Gaming Collective's kernel and the open NVIDIA modules for it, from one pinned image so
+# that they always match. Universal Blue builds and signs both, with a key Easy Anti-Cheat v2
+# accepts. With Secure Boot on, a PC only starts this kernel once that key is enrolled.
+FROM ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-7.3.8-ogc1.1.fc45.x86_64@sha256:65fa833239b2f23dd69724c55870b10925e5f2c42a85c9d70aabbb88a19706a8 AS ogc
+
+FROM registry.fedoraproject.org/fedora-bootc:45@sha256:ef0ad199732856bdd634bcca5e41ef3ae44ce796fba6a64359813ab4338746b2
+
+RUN sed -i -e 's/^NAME=.*/NAME="Adamite"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Adamite (experimental)"/' \
         /usr/lib/os-release
 
-# Do your thing...
-# Install btop
-# RUN dnf -y install btop
+# Swap Fedora's kernel. Installing the new one also builds its initramfs. An image may only hold
+# one kernel, and nothing in /boot.
+RUN --mount=type=bind,from=ogc,source=/kernel-rpms,target=/tmp/kernel \
+    rpm --erase --nodeps kernel kernel-core kernel-modules kernel-modules-core && \
+    rm -rf /usr/lib/modules/* && \
+    dnf -y install --setopt=install_weak_deps=False /tmp/kernel/kernel-{,core-,modules-}[0-9]*.rpm && \
+    rm -f /boot/.vmlinuz-*.hmac && \
+    test -s /usr/lib/modules/*/initramfs.img
 
-# Install coolercontrol
-# RUN . /etc/os-release && \
-#     dnf -y copr enable codifryed/CoolerControl && \
-#     dnf -y install coolercontrol && \
-#     systemctl enable coolercontrold
+# What a laptop needs on top of fedora-bootc: graphics, sound, Wi-Fi, Bluetooth, a firewall,
+# heat management, Flatpak, fonts and fastfetch. The firmware list covers Intel laptops; fedora-bootc
+# already has the GPU firmware.
+RUN dnf -y install --setopt=install_weak_deps=False \
+        mesa-dri-drivers mesa-vulkan-drivers mesa-va-drivers libva-intel-media-driver \
+        pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit alsa-ucm alsa-sof-firmware \
+        NetworkManager-wifi wireless-regdb iwlwifi-mld-firmware iwlwifi-mvm-firmware \
+        bluez iwlbluetooth-firmware firewalld thermald upower zram-generator-defaults \
+        flatpak xdg-utils xdg-user-dirs xdg-desktop-portal-gtk \
+        glibc-langpack-en google-noto-sans-vf-fonts google-noto-sans-mono-vf-fonts \
+        default-fonts-cjk-sans default-fonts-other-sans zsh fastfetch
 
-# Homebrew with brew-proxy, as in secureblue: /home/linuxbrew is owned by a
-# dedicated linuxbrew user, and everyone else's `brew` goes through a polkit-gated,
-# sandboxed D-Bus daemon, so user processes can't tamper with brew binaries.
-# Packages come from secureblue's COPR, are checked against its pinned signing key
-# (FEE4 CA50 D940 42B7 D9C4 2B8D 33CC 2522 E091 26A6), and are limited to these
-# names. The repo is only used for this build and is not kept in the image.
+# Only what the driver needs: no 32-bit libraries or CUDA tools. Flatpak apps such as Steam
+# bring their own copy. The driver's SELinux policy isn't in that image, so it comes from the
+# driver's packager, negativo17, checked against its pinned key
+# (0C5D 0F47 0484 AE2F C40A 9B65 97F3 0089 93E8 909B).
+RUN --mount=type=bind,from=ogc,source=/rpms,target=/tmp/nvidia \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    kernel=$(ls /usr/lib/modules) && \
+    dnf -y install --setopt=install_weak_deps=False \
+        --repofrompath='negativo17,https://negativo17.org/repos/nvidia/fedora-$releasever/$basearch/' \
+        --setopt=negativo17.gpgcheck=1 \
+        --setopt=negativo17.gpgkey=file:///run/adamite-keys/negativo17.gpg \
+        --setopt=negativo17.includepkgs=nvidia-driver-selinux \
+        /tmp/nvidia/kmods/kmod-nvidia-"$kernel"-*.rpm \
+        /tmp/nvidia/nvidia/nvidia-{driver,driver-libs,driver-cuda-libs,driver-common,modprobe}-[0-9]*.x86_64.rpm \
+        /tmp/nvidia/nvidia/nvidia-kmod-common-[0-9]*.noarch.rpm && \
+    depmod "$kernel" && \
+    modinfo -k "$kernel" -F signer nvidia | grep -qx 'ublue kernel'
+COPY files/fedora-bootc/10-adamite-kargs.toml /usr/lib/bootc/kargs.d/10-adamite.toml
+COPY files/fedora-bootc/systemd-remount-fs.conf /usr/lib/systemd/system/systemd-remount-fs.service.d/10-adamite.conf
+
+# Adamite's own login screen, which has a touch keyboard. It brings greetd, whose PAM setup already
+# calls pam_oo7, which unlocks the oo7 keyring with the login password.
 RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
     --mount=type=bind,source=keys,target=/run/adamite-keys \
-    bash /tmp/image-packages.sh install homebrew && \
-    systemctl enable brew-proxy-setup.service brew-proxy-fix-ownership.service \
-        brew-update.timer brew-upgrade.timer
+    bash /tmp/image-packages.sh install greeter && \
+    dnf -y install --setopt=install_weak_deps=False \
+        oo7-daemon oo7-portal pam_oo7 Thunar gnome-disk-utility f45-backgrounds-base && \
+    systemctl --global enable oo7-daemon.service
+COPY files/fedora-bootc/greetd.toml /etc/greetd/config.toml
+COPY files/fedora-bootc/greetd-fallback.conf /usr/lib/systemd/system/greetd.service.d/10-adamite.conf
 
-# Nix from Fedora, in multi-user mode with flakes on (Fedora's default nix.conf).
-# /nix is read-only in the image, so nix.mount binds /var/lib/nix over it and the store
-# survives updates. The daemon only starts on first use, through its socket.
-# Fedora's tmpfiles rules still run on the image's /nix before the mount, so create the
-# directories they expect here; otherwise they'd fail on the read-only path at boot.
-# A one-line SELinux module labels the daemon's socket so systemd may create it;
-# SELinux stays enforcing.
-COPY files/nix/nix.mount /usr/lib/systemd/system/nix.mount
-COPY files/nix/adamite-nix.conf /usr/lib/tmpfiles.d/adamite-nix.conf
-RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
-    --mount=type=bind,source=files/nix/adamite-nix.cil,target=/tmp/adamite-nix.cil \
-    bash /tmp/image-packages.sh install nix && \
-    semodule -i /tmp/adamite-nix.cil && \
-    install -d -m 0755 /nix/var/nix/daemon-socket /nix/var/nix/builds && \
-    systemctl enable nix-daemon.socket
-
-# foot from Fedora, with Adamite's config and a launcher that starts a shared
-# server on first use. The package owns foot.ini and the menu entry. Its separate
-# client and server entries are hidden from menus and search, since Foot does both.
-RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
-    bash /tmp/image-packages.sh install foot && \
-    cd /usr/share/applications && \
-    sed -i 's/^Exec=foot$/Exec=adamite-foot/' foot.desktop && \
-    grep -qx 'Exec=adamite-foot' foot.desktop && \
-    for f in footclient.desktop foot-server.desktop; do \
-        ! grep -q '^NoDisplay=' "$f" && \
-        sed -i '/^\[Desktop Entry\]$/a NoDisplay=true' "$f" && \
-        test "$(grep -c '^NoDisplay=true$' "$f")" = 1 || exit 1; \
-    done
-COPY files/foot/foot.ini /etc/xdg/foot/foot.ini
-COPY --chmod=0755 files/foot/adamite-foot /usr/bin/adamite-foot
-COPY files/foot/adamite-foot@.socket files/foot/adamite-foot@.service /usr/lib/systemd/user/
-
-# Brave Origin, Brave without the extras. It comes from Brave's RPM repo, is checked
-# against Brave's pinned release keys (DBF1 A116 C220 B8C7 164F 9823 0686 B784 2003 8257
-# and its two successors), and is limited to these names. The repo is only used for
-# this build, so Brave updates arrive with image rebuilds.
-# The RPM installs to /opt, which is /var/opt here and gets wiped by the cleanup step,
-# so move it to /usr/lib/opt and link it back at boot, like rpm-ostree does.
-# Chromium only picks KWallet on its own under Plasma; in the other sessions it
-# stores passwords and cookies unencrypted and can't read the ones Plasma saved. So
-# the launcher always asks for KWallet. A --password-store flag passed by hand wins.
-RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
-    --mount=type=bind,source=keys,target=/run/adamite-keys \
-    mkdir -p /var/opt && \
-    bash /tmp/image-packages.sh install brave && \
-    mkdir -p /usr/lib/opt && \
-    mv /var/opt/brave.com /usr/lib/opt/brave.com && \
-    echo 'L /var/opt/brave.com - - - - /usr/lib/opt/brave.com' > /usr/lib/tmpfiles.d/brave-origin.conf && \
-    sed -i 's|^"$HERE/brave" "$@"|"$HERE/brave" --password-store=kwallet6 "$@"|' \
-        /usr/lib/opt/brave.com/brave-origin/brave-origin && \
-    grep -q -- '--password-store=kwallet6' /usr/lib/opt/brave.com/brave-origin/brave-origin
-
-# NetBird, a WireGuard mesh VPN. It comes from NetBird's RPM repo; packages and repo
-# metadata are checked against its pinned key (AA9C 09AA 9DEA 2F58 112B 40DF DFFE AB2F
-# D267 A61F), and the repo is only used for this build. Its install script runs
-# `netbird service install/start`, which fails in a build, so skip scripts and ship the
-# unit it would have written. Keep /etc/sysconfig/netbird root-only like the script
-# does, since it can hold a token PIN.
-COPY files/netbird.service /usr/lib/systemd/system/netbird.service
-RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
-    --mount=type=bind,source=keys,target=/run/adamite-keys \
-    bash /tmp/image-packages.sh install netbird && \
-    chmod 0600 /etc/sysconfig/netbird && \
-    systemctl enable netbird.service
-
-# Noctalia shell with Hyprland and niri, as extra sessions next to Plasma in SDDM.
-# Noctalia, niri and xwayland-satellite come from Fedora. Hyprland, hyprpm, the
-# Hyprland libraries, its portal (screen sharing, screenshots) and GUI utils
-# (dialogs) come from github.com/lutvzn/adamite-pkgs, built from pinned upstream
-# sources on GitHub Actions.
-# Packages and repo metadata are checked against its pinned key (A7CC 0893 6B30 B427
-# 873E 2B2D 15DF 8D57 EA7D 3A64), the repo is limited to these names, and it is only
-# used for this build.
-# Default configs for both, set up for foot, Noctalia and KWallet. Hyprland and niri
-# only use them while ~/.config/hypr/hyprland.lua or ~/.config/niri/config.kdl is missing.
-# They are based on Hyprland 0.57.2's and niri 26.04's defaults; recheck them on upgrades.
-# Xwayland Video Bridge is a Plasma tool, but its autostart entry runs in every session
-# that starts XDG autostart (niri, Hyprland), where its hidden window gets tiled and
-# takes up half the screen. A drop-in in /usr limits it to Plasma without touching
-# Anatase's /etc entry.
-# Noctalia has no system-wide config, so a user tmpfiles rule copies Adamite's look
-# (bar, wallpaper and turquoise palette) to ~/.config/noctalia at login, if that's missing or empty.
-# The bundled overview plugin stays in the image so updates don't replace anything in a user's home.
-# niri shares screens and windows through xdg-desktop-portal-gnome. File dialogs stay on
-# the GTK portal, since GNOME's portal would need Nautilus for them. The portal depends on
-# oo7, whose Secret Service must stay off so KWallet remains the only one; the build fails
-# if a preset ever enables it.
-# In niri, a game controller moves focus and windows, and its right stick moves a virtual mouse
-# (adamite-niri-gamepad). It only reads controllers the session already has access to, and makes
-# the mouse through /dev/uinput, which Anatase's Steam device rules already open to the session.
 COPY files/noctalia.service /usr/lib/systemd/user/noctalia.service
-COPY files/xwaylandvideobridge-plasma-only.conf \
-     /usr/lib/systemd/user/app-org.kde.xwaylandvideobridge@autostart.service.d/plasma-only.conf
 COPY files/hypr/hyprland.lua /etc/xdg/hypr/hyprland.lua
 COPY files/niri/config.kdl /etc/niri/config.kdl
 COPY --chmod=0755 files/niri/adamite-niri-gamepad /usr/libexec/adamite-niri-gamepad
@@ -137,63 +81,108 @@ RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image
     f=/usr/share/xdg-desktop-portal/niri-portals.conf && \
     ! grep -q FileChooser "$f" && \
     sed -i '/^default=/a org.freedesktop.impl.portal.FileChooser=gtk;' "$f" && \
-    test "$(grep -c '^org.freedesktop.impl.portal.FileChooser=gtk;$' "$f")" = 1 && \
-    test "$(systemctl --global is-enabled oo7-daemon.service)" = disabled
+    test "$(grep -c '^org.freedesktop.impl.portal.FileChooser=gtk;$' "$f")" = 1
 
-# Sway (tiling) and labwc (stacking) as two more Noctalia sessions, from Fedora. Both
-# use the wlroots that's already in the image, so they add about 2 MB.
-# xdg-desktop-portal-wlr handles screen sharing and screenshots in both.
-# sway-config-minimal is the Sway config package without extra dependencies (the
-# upstream one pulls in swaybg and 5 MB of wallpapers). Neither it nor Fedora's labwc
-# ships a login screen entry, so ship those too.
-# The default configs are set up for foot, Noctalia and KWallet, and start Noctalia
-# themselves. labwc's turquoise theme is named noctalia so Noctalia's own takes over once
-# its Labwc template is enabled. They're copied after the install, since sway-config-minimal owns
-# /etc/sway/config. Sway and labwc only use them while ~/.config/sway/config or
-# ~/.config/labwc/rc.xml and autostart are missing. They are based on Sway 1.12's and
-# labwc 0.20's defaults; recheck them on upgrades.
-RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
-    bash /tmp/image-packages.sh install sway-labwc
-COPY files/wayland-sessions/sway.desktop files/wayland-sessions/labwc.desktop \
-     /usr/share/wayland-sessions/
-COPY files/sway/config /etc/sway/config
+# Fedora's Steam device rules, as Anatase has: they give the logged-in session /dev/uinput, for the
+# controller's stick mouse in niri, and access to Steam's own controllers.
+RUN dnf -y install --setopt=install_weak_deps=False steam-devices
+
+RUN dnf -y install --setopt=install_weak_deps=False labwc xdg-desktop-portal-wlr
+COPY files/wayland-sessions/labwc.desktop /usr/share/wayland-sessions/
 COPY files/labwc/rc.xml files/labwc/autostart /etc/xdg/labwc/
 COPY files/labwc/themerc /usr/share/themes/noctalia/openbox-3/themerc
+COPY files/fedora-bootc/labwc-session.target /usr/lib/systemd/user/labwc-session.target
+RUN printf '\n%s\n' 'systemctl --user start labwc-session.target' >> /etc/xdg/labwc/autostart && \
+    echo 'systemctl --user stop graphical-session.target' > /etc/xdg/labwc/shutdown
 
-# Let KDE apps in the four extra login sessions read the Adamite Dark palette.
-COPY files/adamite-qt-theme.sh /etc/profile.d/adamite-qt-theme.sh
+# The configs above are shared with the KDE-based Adamite. Take out KWallet, and use Thunar,
+# Fedora's wallpaper and oo7 here.
+RUN cd /etc && \
+    sed -i '/^-- Hand the login password to KWallet/,/^end)$/d; s/"dolphin"/"thunar"/' xdg/hypr/hyprland.lua && \
+    sed -i '/Hand the login password to KWallet/,/pam_kwallet_init/d' niri/config.kdl xdg/labwc/autostart && \
+    sed -i '/ KWallet unlocked with your login/d' xdg/hypr/hyprland.lua niri/config.kdl && \
+    sed -i -e "s/^# Scarlet Tree's .*/# Fedora's wallpaper, the night version/" \
+        -e 's|^path = .*ScarletTree.*|path = "/usr/share/backgrounds/f45/default/f45-01-night.jxl"|' \
+        /usr/share/adamite/noctalia/config.toml && \
+    test -f "$(sed -n 's/^path = "\(.*\)"$/\1/p' /usr/share/adamite/noctalia/config.toml)" && \
+    for f in hyprland labwc niri; do \
+        f=/usr/share/xdg-desktop-portal/$f-portals.conf && \
+        sed -i -e '/portal\.Secret=/d' -e '/^default=/a org.freedesktop.impl.portal.Secret=oo7-portal' "$f" && \
+        grep -qx 'org.freedesktop.impl.portal.Secret=oo7-portal' "$f" || exit 1; \
+    done && \
+    ! grep -riE 'kwallet|dolphin|ScarletTree|plasma' xdg/hypr niri xdg/labwc /usr/share/adamite
 
-# Small Wayland tools for the non-Plasma sessions, from Fedora (about 4 MB together).
-# Some fill gaps Noctalia doesn't cover: command-line clipboard (wl-clipboard), display
-# setup (wlr-randr, kanshi, wdisplays) and mirroring (wl-mirror), typing from scripts
-# (wtype) and finding key names for bindings (wev). The rest are common picks for
-# people who write their own configs without Noctalia: launchers (fuzzel, wofi),
-# notifications (mako, dunst), a logout menu (wlogout), a wallpaper (swaybg), locking
-# and idle (swaylock, swayidle), night light (wlsunset, gammastep), brightness and
-# media keys (brightnessctl, playerctl), screenshot editing (swappy) and Qt theming
-# (qt6ct, only used when QT_QPA_PLATFORMTHEME=qt6ct).
-# None of them starts on its own. mako and dunst would otherwise be started by D-Bus
-# for the first notification, racing Plasma and Noctalia for the notification name and
-# breaking their notifications, so drop that and leave starting them to the user's config.
+# Start the desktop portal with the session. Otherwise the first app to use it starts it, and
+# that app's keyring request fails because it comes before the oo7 backend is ready.
+RUN systemctl --global add-wants graphical-session.target xdg-desktop-portal.service
+
+# Dark by default: settings.ini is for GTK 3 apps such as Thunar, color-scheme for GTK 4,
+# Flatpak apps and browsers. Users can still change both.
+RUN mkdir -p /etc/gtk-3.0 && test ! -e /etc/gtk-3.0/settings.ini && \
+    printf '[Settings]\ngtk-application-prefer-dark-theme=1\n' > /etc/gtk-3.0/settings.ini && \
+    printf "[org.gnome.desktop.interface]\ncolor-scheme='prefer-dark'\n" \
+        > /usr/share/glib-2.0/schemas/zz-adamite.gschema.override && \
+    glib-compile-schemas --strict /usr/share/glib-2.0/schemas && \
+    test "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.interface color-scheme)" = "'prefer-dark'"
+
+# Noctalia already locks the screen, handles idling and draws the wallpaper.
 RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
     bash /tmp/image-packages.sh install wayland-tools && \
+    dnf -y remove swaylock swayidle swaybg && \
     rm /usr/share/dbus-1/services/fr.emersion.mako.service \
        /usr/share/dbus-1/services/org.knopwob.dunst.service
 
-# ffmpeg with H.264 and H.265 encoding and hardware acceleration, from the same repo.
-# Fedora's ffmpeg-free leaves out x264 and x265, and full builds need RPM Fusion, so
-# github.com/lutvzn/adamite-pkgs builds them in. Its own copy of ffmpeg's libraries sits
-# in /usr/lib64/ffmpeg-full, used only by ffmpeg and ffprobe, so the libav*-free
-# libraries Anatase ships stay as they are.
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    bash /tmp/image-packages.sh install foot && \
+    cd /usr/share/applications && \
+    sed -i 's/^Exec=foot$/Exec=adamite-foot/' foot.desktop && \
+    grep -qx 'Exec=adamite-foot' foot.desktop && \
+    for f in footclient.desktop foot-server.desktop; do \
+        ! grep -q '^NoDisplay=' "$f" && \
+        sed -i '/^\[Desktop Entry\]$/a NoDisplay=true' "$f" && \
+        test "$(grep -c '^NoDisplay=true$' "$f")" = 1 || exit 1; \
+    done
+COPY files/foot/foot.ini /etc/xdg/foot/foot.ini
+# The font it names isn't in this image; use the one installed below.
+RUN sed -i 's/^font=MesloLGS NF:/font=JetBrainsMono Nerd Font Mono:/' /etc/xdg/foot/foot.ini && \
+    grep -q '^font=JetBrainsMono' /etc/xdg/foot/foot.ini
+COPY --chmod=0755 files/foot/adamite-foot /usr/bin/adamite-foot
+COPY files/foot/adamite-foot@.socket files/foot/adamite-foot@.service /usr/lib/systemd/user/
+
+# Outside GNOME and KDE, Brave stores passwords unprotected unless it is told to use the keyring.
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    bash /tmp/image-packages.sh install brave && \
+    sed -i 's|^"$HERE/brave" "$@"|"$HERE/brave" --password-store=gnome-libsecret "$@"|' \
+        /opt/brave.com/brave-origin/brave-origin && \
+    grep -q -- '--password-store=gnome-libsecret' /opt/brave.com/brave-origin/brave-origin
+
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    bash /tmp/image-packages.sh install homebrew && \
+    systemctl enable brew-proxy-setup.service brew-proxy-fix-ownership.service \
+        brew-update.timer brew-upgrade.timer
+
+COPY files/nix/nix.mount /usr/lib/systemd/system/nix.mount
+COPY files/nix/adamite-nix.conf /usr/lib/tmpfiles.d/adamite-nix.conf
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=files/nix/adamite-nix.cil,target=/tmp/adamite-nix.cil \
+    bash /tmp/image-packages.sh install nix && \
+    semodule -i /tmp/adamite-nix.cil && \
+    install -d -m 0755 /nix/var/nix/daemon-socket /nix/var/nix/builds && \
+    systemctl enable nix-daemon.socket
+
+COPY files/netbird.service /usr/lib/systemd/system/netbird.service
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    bash /tmp/image-packages.sh install netbird && \
+    chmod 0600 /etc/sysconfig/netbird && \
+    systemctl enable netbird.service
+
 RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
     --mount=type=bind,source=keys,target=/run/adamite-keys \
     bash /tmp/image-packages.sh install ffmpeg
 
-# Hex (anoma.ly/hex), local voice dictation. It isn't in Fedora and has no repo, and its
-# RPM is unsigned, so it comes from a pinned GitHub release checked by sha256 and only
-# updates when this pin is bumped. Its dependencies are already in Anatase. hex.service
-# stays disabled: opening Hex starts it, and its "Launch at login" option enables it.
-# Outside Plasma it types through wtype and wl-copy, installed above.
 RUN v=3.8.1 && \
     curl -fsSLo /tmp/hex.rpm \
         "https://github.com/anomalyco/hex/releases/download/v$v/hex-$v-linux-x64.rpm" && \
@@ -202,11 +191,6 @@ RUN v=3.8.1 && \
     dnf -y install --setopt=install_weak_deps=False /tmp/hex.rpm && \
     rm /tmp/hex.rpm
 
-# Bitmap Noto Color Emoji and JetBrains Mono Nerd Font (Mono, four styles). Neither is in
-# Fedora, whose emoji font is the vector (COLRv1) one that foot can't draw, so both come
-# from pinned upstream releases checked by sha256.
-# The bitmap font has the same family name as Fedora's, which Anatase ships, so a
-# fontconfig rule hides Fedora's file. The checks fail the build if either font loses.
 COPY files/fontconfig/50-adamite-bitmap-emoji.conf /etc/fonts/conf.d/
 RUN emoji=https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-unicode18_0/2D/fonts && \
     nerd=https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.tar.xz && \
@@ -228,46 +212,27 @@ RUN emoji=https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-u
     test "$(fc-match -f '%{file}' emoji)" = "$e/NotoColorEmoji.ttf" && \
     test "$(fc-match -f '%{file}' 'JetBrainsMono Nerd Font Mono')" = "$j/JetBrainsMonoNerdFontMono-Regular.ttf"
 
-# Adamite's bipyramid logo in place of Anatase's: icons, Plasma splash, Plymouth, Steam's
-# update screen and Fastfetch. The files keep Anatase's names, so everything that looks
-# them up, including LOGO= in os-release, works unchanged. The initramfs isn't rebuilt, so
-# the early boot splash can still show Anatase's logo. Sources are in res/branding.
-COPY files/branding/ /
+COPY files/branding/usr/share/fastfetch/ /usr/share/fastfetch/
+COPY files/fedora-bootc/fastfetch.jsonc /etc/xdg/fastfetch/config.jsonc
 
-# Adamite's turquoise Plasma themes (dark and light) with their colour schemes, based on
-# Breeze's. They sit next to Anatase's themes, which stay as they are, but are the default.
-# Anatase's default accent has to go too, since Plasma tints every theme with it. The greps
-# fail the build if Anatase changes these defaults, so this gets rechecked. The test does
-# the same for the themes' wallpaper, KDE's Scarlet Tree, which Anatase already ships.
-COPY files/plasma/ /
-# KDE apps such as Dolphin read the palette entries directly, not just its name.
-RUN awk '/^\[/ { palette = /^\[Color(Effects|s):/ } palette' \
-        /usr/share/color-schemes/AdamiteDark.colors >> /etc/xdg/kdeglobals
+# fedora-bootc can run programs built for 17 kinds of processor. Keep ARM, x86, RISC-V and
+# LoongArch. qemu-user-static is empty and only requires all of them.
+# The Amazon cloud library is only there so that sos can upload its reports to Amazon S3.
+RUN dnf -y remove qemu-user-static \
+        qemu-user-static-{alpha,hexagon,hppa,m68k,microblaze,mips,or1k,ppc,s390x,sh4,sparc,xtensa} \
+        python3-boto3 python3-botocore python3-s3transfer
 
-RUN f=/usr/share/kde-settings/kde-profile/default/xdg/kdeglobals && \
-    sed -i -e '/^AccentColor=/d' \
-        -e 's/^ColorScheme=AnataseDark$/ColorScheme=AdamiteDark/' \
-        -e '/LookAndFeel/s/=org\.anatase\.anatase/=org.adamite.adamite/' "$f" && \
-    grep -qx 'ColorScheme=AdamiteDark' "$f" && \
-    grep -qx 'LookAndFeelPackage=org.adamite.adamite.desktop' "$f" && \
-    grep -qx 'DefaultDarkLookAndFeel=org.adamite.adamite.desktop' "$f" && \
-    grep -qx 'DefaultLightLookAndFeel=org.adamite.adamitelight.desktop' "$f" && \
-    test -d /usr/share/wallpapers/ScarletTree
+# Flathub, and Bazaar installed from it on first boot (it needs the network).
+COPY files/flatpak/flathub.flatpakrepo /etc/flatpak/remotes.d/flathub.flatpakrepo
+COPY files/flatpak/adamite.preinstall /usr/share/flatpak/preinstall.d/adamite.preinstall
+COPY files/flatpak/adamite-flatpak-preinstall.service /usr/lib/systemd/system/adamite-flatpak-preinstall.service
 
-# Scarlet Tree on the lock and login screens too. They set their wallpaper themselves
-# instead of following the theme. The login screen's drop-ins rank below this file, so it
-# has to be edited. Its colours come from files/plasma/etc/xdg/kdeglobals.
-RUN for f in /usr/share/kde-settings/kde-profile/default/xdg/kscreenlockerrc \
-        /usr/lib/plasmalogin/defaults.conf; do \
-        sed -i 's|/usr/share/wallpapers/Fedora/|/usr/share/wallpapers/ScarletTree/|' "$f" && \
-        grep -qx 'Image=file:///usr/share/wallpapers/ScarletTree/' "$f" || exit 1; \
-    done
+# Last, since it names units from the packages above.
+COPY files/fedora-bootc/10-adamite.preset /usr/lib/systemd/system-preset/10-adamite.preset
+RUN systemctl preset $(awk '/^(en|dis)able/ { print $2 }' /usr/lib/systemd/system-preset/10-adamite.preset)
 
-# Fastfetch labels in the logo's turquoise instead of yellow.
-RUN sed -i -E 's/"(keys|title)": "@3"/"\1": "38;2;64;224;208"/' /etc/xdg/fastfetch/config.jsonc
-
-# Keep Bash as the default instead of automatically switching to zsh.
-COPY files/00-adamite-bash.sh /etc/profile.d/00-adamite-bash.sh
+# Fail if a package brings KDE or Qt back in.
+RUN ! rpm -qa | grep -iE '^(kf[56]|kde|plasma|breeze|dolphin|kio|kwin|kwallet|pam-kwallet|qt[56])'
 
 # Cleanup (leave this here)
 RUN rm -rf /var && \
