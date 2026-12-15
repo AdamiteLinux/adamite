@@ -2,6 +2,8 @@
 set -euo pipefail
 
 base=$(awk 'toupper($1) == "FROM" { base = $2 } END { print base }' Containerfile)
+# skopeo can't read tag@digest, so drop the tag; the digest is what pins it.
+base=$(sed -E 's|:[^/@]*@|@|' <<< "$base")
 metadata=$(skopeo inspect --no-tags "docker://$base")
 version=$(jq -er '.Labels["org.opencontainers.image.version"] | strings | select(test("^[A-Za-z0-9._+-]+$"))' <<< "$metadata")
 digest=$(jq -er '.Digest | strings | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$metadata")

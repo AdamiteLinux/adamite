@@ -38,7 +38,7 @@ It writes the same screenshots and logs as CI to `./candidate-out` (see [Reading
 | Check the signing key | [`publish-candidate.sh --check-key`](../.github/scripts/publish-candidate.sh) | The passphrase decrypts the key, and the key matches the published public key. |
 | Build candidate | `Containerfile` | The image builds. |
 | Validate, inside the image | [`check-candidate-image.sh`](../.github/scripts/check-candidate-image.sh) | `bootc container lint`; Hyprland, niri, Sway and labwc configs; the niri controller service is enabled and starts; `hyprpm --help`, with no compiler or plugin SDK in the image; Nix units, directories and SELinux labels. |
-| Validate, in a booted VM | [`validate-candidate.sh`](../.github/scripts/validate-candidate.sh) and [`check-candidate-desktop.py`](../.github/scripts/check-candidate-desktop.py) | Installs the image to a disk with `bootc install` and boots it in QEMU with no network card, then checks: password login and lock/unlock in Plasma and niri, Noctalia, KWallet, Brave, the screen-capture portals, a virtual controller opening and closing niri's overview with L3 (and the service's virtual mouse existing), and Nix (mount, daemon, sandboxed builds, a system service running a store program, no SELinux denials). |
+| Validate, in a booted VM | [`validate-candidate.sh`](../.github/scripts/validate-candidate.sh) and [`check-candidate-desktop.py`](../.github/scripts/check-candidate-desktop.py) | Installs the image to a disk with `bootc install` and boots it in QEMU with no network card, then checks: password login through the greetd greeter into niri, lock/unlock, Noctalia, Brave, the screen-capture portals, a virtual controller opening and closing niri's overview with L3 (and the service's virtual mouse existing), and Nix (mount, daemon, sandboxed builds, a system service running a store program, no SELinux denials). |
 | Check RPMs did not change | `image-packages.sh fingerprint` | Repos didn't publish new RPM versions mid-build. If they did, rerun. |
 | Upload diagnostics | | Uploads the `candidate-vm` artifact, even when a step fails. |
 | Sign, verify and promote | [`publish-candidate.sh`](../.github/scripts/publish-candidate.sh) | Signs the exact tested image, verifies the signature and tags it `latest`. |
@@ -58,7 +58,7 @@ gh run download <run-id> -D ./run-<run-id>
 | `desktop-checks.log` | Every check in order, with its output. The last line is the failure. |
 | `image-checks.log` | Output of `check-candidate-image.sh`. |
 | `guest-journal.log` | The guest's journal: unit failures, SELinux denials (`avc: denied`). It may end shortly before the failing check. |
-| `failed.png`, `plasma.png`, `niri.png` | What the VM's screen showed. |
+| `failed.png`, `niri.png` | What the VM's screen showed. |
 | `serial.log`, `qemu.log`, `install.log` | Boot console, QEMU and `bootc install` output. |
 
 **Flakes:** the desktop checks wait on real sessions, so a timeout occasionally fails a run that a rerun passes. This happened once to niri's Brave/KWallet check. Rerun only the failed job (`gh run rerun <run-id> --failed`), and only if the failing check has nothing to do with the change. If it fails a second time, treat it as a real failure.
