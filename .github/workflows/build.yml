@@ -67,7 +67,7 @@ jobs:
       - name: Build candidate
         if: steps.inputs.outputs.changed == 'true'
         run: |
-          sudo podman build --pull=never --no-cache --from "$BASE_IMAGE" --squash --file Containerfile \
+          sudo podman build --pull=never --no-cache --squash --file Containerfile \
             --label "org.anatase.version=$ANATASE_VERSION" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \

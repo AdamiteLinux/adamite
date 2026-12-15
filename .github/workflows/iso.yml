@@ -34,7 +34,7 @@ jobs:
           df -h / /mnt
 
       - name: Build the image
-        run: sudo podman build --file Containerfile.fedora-bootc --tag "$IMAGE" .
+        run: sudo podman build --file Containerfile --tag "$IMAGE" .
 
       - name: Check the image
         run: sudo podman run --rm --network=none "$IMAGE" bootc container lint

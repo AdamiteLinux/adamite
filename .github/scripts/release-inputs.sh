@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-base=$(awk 'toupper($1) == "FROM" { print $2; exit }' Containerfile)
+base=$(awk 'toupper($1) == "FROM" { base = $2 } END { print base }' Containerfile)
 metadata=$(skopeo inspect --no-tags "docker://$base")
 version=$(jq -er '.Labels["org.opencontainers.image.version"] | strings | select(test("^[A-Za-z0-9._+-]+$"))' <<< "$metadata")
 digest=$(jq -er '.Digest | strings | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$metadata")
