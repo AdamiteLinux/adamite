@@ -8,7 +8,7 @@
 # accepts. With Secure Boot on, a PC only starts this kernel once that key is enrolled.
 FROM ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-7.3.8-ogc1.1.fc45.x86_64@sha256:65fa833239b2f23dd69724c55870b10925e5f2c42a85c9d70aabbb88a19706a8 AS ogc
 
-FROM quay.io/fedora/fedora-bootc:45@sha256:ef0ad199732856bdd634bcca5e41ef3ae44ce796fba6a64359813ab4338746b2
+FROM registry.fedoraproject.org/fedora-bootc:45@sha256:ef0ad199732856bdd634bcca5e41ef3ae44ce796fba6a64359813ab4338746b2
 
 RUN sed -i -e 's/^NAME=.*/NAME="Adamite"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Adamite (experimental)"/' \
         /usr/lib/os-release
