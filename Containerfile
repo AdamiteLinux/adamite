@@ -1,21 +1,20 @@
 # Adamite: Fedora's own bootc image with niri and Noctalia, and no KDE. Anatase-based systems
-# cannot switch to it; it installs cleanly from files/fedora-bootc/ks.cfg.
+# can't switch to it; it installs fresh from the ISO.
 # Build it with:
 #   podman build -f Containerfile -t localhost/adamite .
-
-# The Open Gaming Collective's kernel and the open NVIDIA modules for it, from one pinned image so
-# that they always match. Universal Blue builds and signs both, with a key Easy Anti-Cheat v2
-# accepts. With Secure Boot on, a PC only starts this kernel once that key is enrolled.
-FROM ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-7.3.8-ogc1.1.fc45.x86_64@sha256:65fa833239b2f23dd69724c55870b10925e5f2c42a85c9d70aabbb88a19706a8 AS ogc
 
 FROM registry.fedoraproject.org/fedora-bootc:45@sha256:ef0ad199732856bdd634bcca5e41ef3ae44ce796fba6a64359813ab4338746b2
 
 RUN sed -i -e 's/^NAME=.*/NAME="Adamite"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Adamite (experimental)"/' \
         /usr/lib/os-release
 
-# Swap Fedora's kernel. Installing the new one also builds its initramfs. An image may only hold
-# one kernel, and nothing in /boot.
-RUN --mount=type=bind,from=ogc,source=/kernel-rpms,target=/tmp/kernel \
+# Swap Fedora's kernel for the Open Gaming Collective's. It and the open NVIDIA modules below come
+# from one pinned image, so they always match. Universal Blue builds and signs both, with a key
+# Easy Anti-Cheat v2 accepts; with Secure Boot on, a PC only starts this kernel once that key is
+# enrolled. Mounted straight from the image, not a build stage: podman's cleanup of a stage in a
+# --squash build sometimes fails with "identifier is not an image". Installing the kernel also
+# builds its initramfs. An image may only hold one kernel, and nothing in /boot.
+RUN --mount=type=bind,from=ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-7.3.8-ogc1.1.fc45.x86_64@sha256:65fa833239b2f23dd69724c55870b10925e5f2c42a85c9d70aabbb88a19706a8,source=/kernel-rpms,target=/tmp/kernel \
     rpm --erase --nodeps kernel kernel-core kernel-modules kernel-modules-core && \
     rm -rf /usr/lib/modules/* && \
     dnf -y install --setopt=install_weak_deps=False /tmp/kernel/kernel-{,core-,modules-}[0-9]*.rpm && \
@@ -38,7 +37,7 @@ RUN dnf -y install --setopt=install_weak_deps=False \
 # bring their own copy. The driver's SELinux policy isn't in that image, so it comes from the
 # driver's packager, negativo17, checked against its pinned key
 # (0C5D 0F47 0484 AE2F C40A 9B65 97F3 0089 93E8 909B).
-RUN --mount=type=bind,from=ogc,source=/rpms,target=/tmp/nvidia \
+RUN --mount=type=bind,from=ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-7.3.8-ogc1.1.fc45.x86_64@sha256:65fa833239b2f23dd69724c55870b10925e5f2c42a85c9d70aabbb88a19706a8,source=/rpms,target=/tmp/nvidia \
     --mount=type=bind,source=keys,target=/run/adamite-keys \
     kernel=$(ls /usr/lib/modules) && \
     dnf -y install --setopt=install_weak_deps=False \
