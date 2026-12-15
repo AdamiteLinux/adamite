@@ -1,0 +1,3 @@
+# Installed by `flatpak preinstall` on first boot (see adamite-flatpak-preinstall.service).
+[Flatpak Preinstall io.github.kolunmi.Bazaar]
+Branch=stable

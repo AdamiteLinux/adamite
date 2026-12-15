@@ -1,0 +1,13 @@
+[Unit]
+Description=Install Adamite's default Flatpaks (Bazaar) once
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/flatpak/.adamite-preinstalled
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flatpak preinstall
+ExecStartPost=/usr/bin/touch /var/lib/flatpak/.adamite-preinstalled
+
+[Install]
+WantedBy=multi-user.target
