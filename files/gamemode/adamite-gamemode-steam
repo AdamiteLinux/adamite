@@ -41,12 +41,11 @@ for brightness in /sys/class/backlight/*/brightness; do
 done
 
 # Steam runs "steamos-session-select" for "Switch to Desktop". Ending Steam ends the session and
-# brings back the login screen, as on Anatase.
-# shortcut: assumes Steam finds the helper on PATH; if "Switch to Desktop" does nothing, exit from
-# Steam's power menu instead, and look for where Steam expects it.
+# brings back the login screen, as on Anatase. It calls Steam's own launcher: Flathub's wrapper,
+# /app/bin/steam, crashes migrating its config when started again inside the running sandbox.
 helpers=$XDG_RUNTIME_DIR/adamite-steam-bin
 install -d -m 0700 "$helpers"
-printf '#!/bin/sh\nexec /app/bin/steam -shutdown\n' > "$helpers/steamos-session-select"
+printf '#!/bin/sh\nexec /app/lib/steam/bin_steam.sh -shutdown\n' > "$helpers/steamos-session-select"
 chmod 0755 "$helpers/steamos-session-select"
 
 # Steam asks Gamescope to save screenshots to a temporary path, then reads it back: share one.
@@ -78,6 +77,7 @@ flatpak run \
     --filesystem=xdg-run/steam-tmp:create \
     --filesystem=xdg-run/adamite-steam-bin:ro \
     --talk-name=com.steampowered.SteamOSManager1 \
+    --system-talk-name=org.freedesktop.login1 \
     "${bind_args[@]}" \
     --env="TMPDIR=$steam_tmp" \
     --env="IBUS_ADDRESS=$IBUS_ADDRESS" \

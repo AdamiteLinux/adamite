@@ -246,6 +246,7 @@ Gamescope, MangoHud (Steam's performance overlay), udiskie and IBus come from Fe
 - **Handheld controls:** Handheld Daemon runs on every boot and makes built-in controls, including the ROG Ally's extra buttons, one controller Steam knows. Its settings are in hhd-ui, which isn't included.
 - **Brightness:** Steam's slider works because a udev rule lets anyone write the screen's brightness, as on Anatase. It only changes brightness.
 - **SD cards and drives** with ext4, Btrfs or F2FS are mounted while Gaming Mode runs, so Steam can use them as libraries.
+- **Power:** Sleep, Restart and Shut Down in Steam's power menu work, because Steam may ask logind for them. On handhelds Handheld Daemon supports, such as the ROG Ally, a short press of the power button puts the device to sleep and the next press wakes it back into Steam.
 
 Unlike Anatase, games run on the same Xwayland as Steam: a second one needs Anatase's patched Flatpak. There's no "Return to Gaming Mode" shortcut in niri: log out and pick Gaming Mode at the login screen.
 
