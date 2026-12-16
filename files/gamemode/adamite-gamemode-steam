@@ -78,6 +78,8 @@ flatpak run \
     --filesystem=xdg-run/adamite-steam-bin:ro \
     --talk-name=com.steampowered.SteamOSManager1 \
     --system-talk-name=org.freedesktop.login1 \
+    --system-talk-name=org.freedesktop.NetworkManager \
+    --system-talk-name=org.bluez \
     "${bind_args[@]}" \
     --env="TMPDIR=$steam_tmp" \
     --env="IBUS_ADDRESS=$IBUS_ADDRESS" \
