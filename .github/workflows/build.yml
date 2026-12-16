@@ -75,6 +75,25 @@ jobs:
             --label "org.adamite.rpm.inputs=$RPM_INPUTS" \
             --tag "$IMAGE" .
 
+      # Split the image into layers by package with chunkah, from Fedora, so an update downloads
+      # only the layers whose packages changed instead of all of Adamite's own changes. /sysroot
+      # holds the base's OSTree repo, which a plain bootc image doesn't need.
+      - name: Split candidate into content-based layers
+        if: steps.inputs.outputs.changed == 'true'
+        run: |
+          out=/mnt/adamite-chunked
+          sudo podman run --rm --pull=newer --security-opt label=disable \
+            --mount "type=image,src=$IMAGE,dest=/chunkah" --volume /mnt:/out \
+            --env CHUNKAH_CONFIG_STR="$(sudo podman inspect "$IMAGE")" \
+            registry.fedoraproject.org/fedora:45 bash -euo pipefail -c '
+              dnf -y -q install --setopt=install_weak_deps=False chunkah
+              chunkah build --rootfs /chunkah --prune /sysroot/ --max-layers 128 \
+                --label ostree.commit- --label ostree.final-diffid- \
+                --compressed --output oci:/out/adamite-chunked'
+          sudo podman rmi "$IMAGE"
+          sudo skopeo copy "oci:$out" "containers-storage:$IMAGE"
+          sudo rm -rf "$out"
+
       - name: Install VM tooling
         if: steps.inputs.outputs.changed == 'true'
         run: |

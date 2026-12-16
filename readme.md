@@ -23,6 +23,8 @@ Secure Boot must be off, or Universal Blue's key enrolled, because the kernel is
 sudo bootc upgrade
 ```
 
+The image is split into layers by package, so an update downloads only the packages that changed. The first update after this split came in downloads the whole image once.
+
 If you installed before Adamite was published to GHCR, point the system at it once: `sudo bootc switch ghcr.io/lutvzn/adamite:latest`. To require an Adamite signature on updates, follow [Verified installation](#verified-installation). `i.adamite.org/adamite` is a read-only front for the same image; use GHCR for verified installation.
 
 ### Go back
