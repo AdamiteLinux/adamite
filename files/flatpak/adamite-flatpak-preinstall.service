@@ -6,7 +6,8 @@ ConditionPathExists=!/var/lib/flatpak/.adamite-preinstalled
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/flatpak preinstall
+# Without -y, flatpak asks whether to add the runtime the apps need, and with no one there the answer is no.
+ExecStart=/usr/bin/flatpak preinstall -y --noninteractive
 ExecStartPost=/usr/bin/touch /var/lib/flatpak/.adamite-preinstalled
 
 [Install]
