@@ -69,7 +69,8 @@ grep -qx "Environment=HHD_ADJ_DISABLE=1" /usr/lib/systemd/system/hhd.service.d/a
 udevadm verify /usr/lib/udev/rules.d/70-adamite-backlight.rules
 
 printf '\nChecking the adamite command and its Install Bazaar entry\n'
-adamite 2>&1 | grep -q 'adamite install bazaar'
+# Its usage message exits 2, which pipefail would treat as a failure.
+[[ $(adamite 2>&1 || true) == *'adamite install bazaar'* ]]
 desktop-file-validate /usr/share/applications/adamite-install-bazaar.desktop
 flatpak remotes --system --columns=name | grep -qx flathub
 # The setup screen's libraries: GTK 4 and its X11 part through GObject introspection, and evdev.
