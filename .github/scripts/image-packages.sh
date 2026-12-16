@@ -29,7 +29,7 @@ add_adamite_repo() {
 
 # Keep each batch in the same transaction as its Containerfile install. Only the
 # named arguments are fingerprinted; repo allowlists can also include dependencies.
-batches=(homebrew nix foot brave netbird sessions gamemode sway-labwc wayland-tools ffmpeg)
+batches=(homebrew nix foot brave netbird sessions gamemode toolkit sway-labwc wayland-tools ffmpeg)
 
 # shellcheck disable=SC2016
 define_batch() {
@@ -81,6 +81,10 @@ define_batch() {
         greeter) # Only in the experimental image, so it isn't in the list above
             add_adamite_repo adamite-greeter
             packages=(adamite-greeter)
+            ;;
+        toolkit)
+            add_adamite_repo adamite-toolkit
+            packages=(adamite-toolkit)
             ;;
         installer) # Only in the ISO's live system, so it isn't in the list above either
             add_adamite_repo adamite-installer

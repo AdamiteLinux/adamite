@@ -25,7 +25,7 @@ def error_text(output):
         return "There isn't enough free storage for Steam."
     if any(word in low for word in ("resolve", "connect", "network", "timed out", "timeout")):
         return "Steam couldn't be downloaded. Check the internet connection from the desktop."
-    return "Steam couldn't be installed. Try installing it from Bazaar on the desktop."
+    return "Steam couldn't be installed. Try installing it from Bazaar on the desktop (Install Bazaar is in the app launcher)."
 
 
 def self_test():

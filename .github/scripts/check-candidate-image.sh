@@ -67,6 +67,11 @@ test -s /usr/share/steamos-manager/devices/rog-ally-series.toml
 test "$(systemctl is-enabled hhd.service)" = enabled
 grep -qx "Environment=HHD_ADJ_DISABLE=1" /usr/lib/systemd/system/hhd.service.d/adamite.conf
 udevadm verify /usr/lib/udev/rules.d/70-adamite-backlight.rules
+
+printf '\nChecking the adamite command and its Install Bazaar entry\n'
+adamite 2>&1 | grep -q 'adamite install bazaar'
+desktop-file-validate /usr/share/applications/adamite-install-bazaar.desktop
+flatpak remotes --system --columns=name | grep -qx flathub
 # The setup screen's libraries: GTK 4 and its X11 part through GObject introspection, and evdev.
 /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "4.0"); gi.require_version("GdkX11", "4.0"); from gi.repository import Gtk, GdkX11; import evdev'
 

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Bazaar
+Comment=Get the Bazaar app store from Flathub
+Icon=package-x-generic
+Exec=foot --title "Install Bazaar" sh -c "adamite install bazaar; sleep 5"
+Categories=System;PackageManager;

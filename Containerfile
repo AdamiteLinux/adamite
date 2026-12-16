@@ -58,6 +58,7 @@ COPY files/fedora-bootc/systemd-remount-fs.conf /usr/lib/systemd/system/systemd-
 RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
     --mount=type=bind,source=keys,target=/run/adamite-keys \
     bash /tmp/image-packages.sh install greeter && \
+    bash /tmp/image-packages.sh install toolkit && \
     dnf -y install --setopt=install_weak_deps=False \
         oo7-daemon oo7-portal pam_oo7 Thunar gnome-disk-utility f45-backgrounds-base && \
     systemctl --global enable oo7-daemon.service
@@ -234,10 +235,9 @@ RUN dnf -y remove qemu-user-static \
         qemu-user-static-{alpha,hexagon,hppa,m68k,microblaze,mips,or1k,ppc,s390x,sh4,sparc,xtensa} \
         python3-boto3 python3-botocore python3-s3transfer
 
-# Flathub, and Bazaar installed from it on first boot (it needs the network).
+# Flathub, with no apps from it until asked: the launcher entry runs `adamite install bazaar`.
 COPY files/flatpak/flathub.flatpakrepo /etc/flatpak/remotes.d/flathub.flatpakrepo
-COPY files/flatpak/adamite.preinstall /usr/share/flatpak/preinstall.d/adamite.preinstall
-COPY files/flatpak/adamite-flatpak-preinstall.service /usr/lib/systemd/system/adamite-flatpak-preinstall.service
+COPY files/flatpak/adamite-install-bazaar.desktop /usr/share/applications/
 
 # Last, since it names units from the packages above.
 COPY files/fedora-bootc/10-adamite.preset /usr/lib/systemd/system-preset/10-adamite.preset
