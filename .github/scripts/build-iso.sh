@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Build one ISO: Fedora's own, with a live Adamite added that starts in niri and opens Adamite's
-# installer, and with Fedora's installer, ks.cfg and the Adamite image to install kept as the second
-# choice. It does what Fedora's mkksiso does, except that mkksiso needs root. Fedora's signed boot
-# files stay untouched.
+# Build one ISO: Fedora's, with its installer (Anaconda) taken out and a live Adamite put in that
+# starts in niri and opens Adamite's installer, plus the Adamite image that installer copies. Only
+# Fedora's signed boot files are kept, untouched.
 set -Eeuo pipefail
 
 if [[ $# != 2 ]]; then
@@ -32,7 +31,6 @@ if ! sha256sum -c --status <<<"$fedora_sha256  $fedora_iso" 2>/dev/null; then
     sha256sum -c <<<"$fedora_sha256  $fedora_iso"
 fi
 
-cp -- "$repo/files/fedora-bootc/ks.cfg" "$work/"
 ln -- "$fedora_iso" "$work/fedora.iso"
 # Repack the image with the chunkah it ships, because its lower layers still hold what later steps
 # deleted, like Fedora's kernel. /sysroot is only a second copy of Fedora's files for ostree, and
@@ -95,16 +93,14 @@ mksquashfs /rootfs /work/live/squashfs.img -comp zstd -quiet -no-progress \
     -wildcards -ef /work/exclude
 LIVE
 
-# The boot menu is on the ISO twice, for BIOS and UEFI, and again in the UEFI boot partition. The live
-# system becomes the first entry. Fedora's installer entries, except for rescue, get ks.cfg.
-# The last step renews the checksum that "Test this media" compares.
+# The boot menu is on the ISO twice, for BIOS and UEFI, and again in the UEFI boot partition. Its
+# entries, which all start Fedora's installer, are replaced by the live system's.
 podman run --rm -i --security-opt label=disable --volume "$work:/work" "$tools" bash -euo pipefail <<'TOOLS'
-dnf -y -q install --setopt=install_weak_deps=False xorriso mtools isomd5sum python3
+dnf -y -q install --setopt=install_weak_deps=False xorriso mtools python3
 cd /work
 xorriso -osirrox on -indev fedora.iso -extract_boot_images boot \
     -extract /EFI/BOOT/grub.cfg uefi.cfg -extract /boot/grub2/grub.cfg bios.cfg
 chmod u+w uefi.cfg bios.cfg
-sed -i -E '/inst\.rescue/!s|inst\.stage2=(\S+)|& inst.ks=\1:/ks.cfg|' uefi.cfg bios.cfg
 python3 - uefi.cfg bios.cfg <<'PY'
 import re, sys
 
@@ -119,30 +115,31 @@ for path in sys.argv[1:]:
             sys.exit(f"{path}: Fedora's boot menu changed, no {pattern!r}")
 
     label = re.search(r"^search .* -l '([^']+)'$", menu, re.M)[1]
-    live = (f"menuentry 'Adamite live (niri)' --class fedora --class gnu-linux --class gnu --class os {{\n"
-            f"\tlinux /adamite-live/vmlinuz root=live:CDLABEL={label} rd.live.image rd.live.dir=adamite-live "
-            f"rd.live.squashimg=squashfs.img rd.live.overlay.overlayfs=1 {kargs}\n"
-            f"\tinitrd /adamite-live/initrd.img\n}}\n")
-    change(r"^(?=menuentry 'Install Fedora \d+')", live.replace("\\", "\\\\"))
-    change(r"^menuentry 'Install Fedora \d+'", "menuentry \"Install with Fedora's installer\"")
-    change(r"^menuentry 'Test this media & install Fedora \d+'",
-           "menuentry \"Test this media & install with Fedora's installer\"")
+
+    def live(title, extra=""):
+        return (f"menuentry '{title}' --class fedora --class gnu-linux --class gnu --class os {{\n"
+                f"\tlinux /adamite-live/vmlinuz root=live:CDLABEL={label} rd.live.image rd.live.dir=adamite-live "
+                f"rd.live.squashimg=squashfs.img rd.live.overlay.overlayfs=1 {kargs}{extra}\n"
+                f"\tinitrd /adamite-live/initrd.img\n}}\n")
+
+    first = re.search(r"^(menuentry|submenu) ", menu, re.M)
+    if not first:
+        sys.exit(f"{path}: Fedora's boot menu changed, no menu entries")
+    basic = "".join("\t" + line + "\n" for line in live("Adamite live in basic graphics mode", " nomodeset").splitlines())
+    menu = menu[:first.start()] + live("Adamite live (niri)") + "submenu 'Troubleshooting -->' {\n" + basic + "}\n"
     change(r"^set default=.*", 'set default="0"')
     change(r"^set timeout=.*", "set timeout=5")
     open(path, "w").write(menu)
 PY
-grep -q 'inst\.ks=' uefi.cfg
-grep -q 'inst\.ks=' bios.cfg
+! grep -q pxeboot uefi.cfg bios.cfg
 mcopy -o -i boot/gpt_part2_efi.img uefi.cfg ::/EFI/BOOT/grub.cfg
 # The squashfs can pass 4 GiB, ISO 9660's limit for a file below level 3.
 xorriso -indev fedora.iso -outdev adamite.iso -compliance iso_9660_level=3 -boot_image any replay \
     -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B boot/gpt_part2_efi.img \
     -update uefi.cfg /EFI/BOOT/grub.cfg -update bios.cfg /boot/grub2/grub.cfg \
-    -map ks.cfg /ks.cfg -map adamite /adamite \
+    -rm /images/install.img -- -rm_r /images/pxeboot -- -map adamite /adamite \
     -map live/vmlinuz /adamite-live/vmlinuz -map live/initrd.img /adamite-live/initrd.img \
     -map live/squashfs.img /adamite-live/squashfs.img
-implantisomd5 --force adamite.iso
-checkisomd5 adamite.iso
 TOOLS
 
 mv -- "$work/adamite.iso" "$output"
