@@ -1,0 +1,170 @@
+#!/usr/bin/python3
+"""Installs Steam from Flathub the first time Gaming Mode starts, as Anatase's Gamemode does with its
+own Steam. It runs inside Gamescope before Steam; with Steam installed it exits at once. Exit 0 starts
+Steam; anything else ends the session, back to the login screen."""
+
+import os
+import subprocess
+import sys
+
+APP = "com.valvesoftware.Steam"
+STEAM_APP_ID = 769  # Gamescope only shows windows that say they belong to Steam or a game.
+AGREEMENT = "https://store.steampowered.com/subscriber_agreement/"
+
+
+def installed():
+    return any(
+        subprocess.run(["flatpak", "info", scope, APP], capture_output=True).returncode == 0
+        for scope in ("--system", "--user")
+    )
+
+
+def error_text(output):
+    low = output.lower()
+    if "no space" in low or "not enough" in low:
+        return "There isn't enough free storage for Steam."
+    if any(word in low for word in ("resolve", "connect", "network", "timed out", "timeout")):
+        return "Steam couldn't be downloaded. Check the internet connection from the desktop."
+    return "Steam couldn't be installed. Try installing it from Bazaar on the desktop."
+
+
+def self_test():
+    assert error_text("error: No space left on device") == "There isn't enough free storage for Steam."
+    assert "internet" in error_text("Could not resolve hostname dl.flathub.org")
+    assert "Bazaar" in error_text("error: something else")
+    print("ok")
+
+
+def run():
+    os.environ["GDK_BACKEND"] = "x11"  # Gamescope gives its children an X display only.
+    import selectors
+    import threading
+
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("GdkX11", "4.0")
+    from evdev import InputDevice, ecodes, list_devices
+    from gi.repository import GdkX11, Gio, GLib, Gtk
+
+    class Preflight(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.adamite.GamemodePreflight")
+            self.result = 1
+            self.actions = (None, None)
+
+        def do_activate(self):
+            self.window = Gtk.ApplicationWindow(application=self, title="Steam setup",
+                                                default_width=1280, default_height=800)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
+                          halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            self.title = Gtk.Label(css_classes=["title-1"], wrap=True)
+            self.body = Gtk.Label(wrap=True, max_width_chars=50, justify=Gtk.Justification.CENTER)
+            self.spinner = Gtk.Spinner(width_request=48, height_request=48)
+            buttons = Gtk.Box(spacing=24, halign=Gtk.Align.CENTER, homogeneous=True)
+            self.primary = Gtk.Button(css_classes=["suggested-action", "pill"])
+            self.secondary = Gtk.Button(css_classes=["pill"])
+            self.primary.connect("clicked", lambda _: self.act(0))
+            self.secondary.connect("clicked", lambda _: self.act(1))
+            buttons.append(self.secondary)
+            buttons.append(self.primary)
+            for widget in (self.title, self.body, self.spinner, buttons):
+                box.append(widget)
+            self.window.set_child(box)
+            keys = Gtk.EventControllerKey()
+            keys.connect("key-pressed", self.key)
+            self.window.add_controller(keys)
+            self.window.connect("realize", self.register)
+            self.agreement()
+            self.window.fullscreen()
+            self.window.present()
+            threading.Thread(target=self.controllers, daemon=True).start()
+
+        def register(self, window):
+            xid = GdkX11.X11Surface.get_xid(window.get_surface())
+            for target in (["-id", str(xid), "-f", "STEAM_GAME", "32c", "-set", "STEAM_GAME"],
+                           ["-root", "-f", "GAMESCOPECTRL_BASELAYER_APPID", "32c",
+                            "-set", "GAMESCOPECTRL_BASELAYER_APPID"]):
+                subprocess.run(["xprop", *target, str(STEAM_APP_ID)], check=False)
+
+        def page(self, title, body, primary=None, secondary=None, busy=False):
+            self.title.set_label(title)
+            self.body.set_label(body)
+            self.spinner.set_visible(busy)
+            self.spinner.set_spinning(busy)
+            self.actions = (primary and primary[1], secondary and secondary[1])
+            for button, action in ((self.primary, primary), (self.secondary, secondary)):
+                button.set_visible(action is not None)
+                if action:
+                    button.set_label(action[0])
+
+        def agreement(self):
+            self.page("Gaming Mode needs Steam",
+                      "Steam downloads from Flathub, about 1 GB. By installing Steam, you accept the "
+                      f"Steam Subscriber Agreement:\n{AGREEMENT}",
+                      ("Install Steam (A)", self.install), ("Back to login (B)", self.quit))
+
+        def install(self):
+            self.page("Installing Steam", "This can take a few minutes.", busy=True)
+            process = Gio.Subprocess.new(
+                ["flatpak", "install", "--system", "--assumeyes", "--noninteractive", "flathub", APP],
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
+            process.communicate_utf8_async(None, None, self.installed)
+
+        def installed(self, process, result):
+            _, output, _ = process.communicate_utf8_finish(result)
+            if process.get_successful():
+                self.result = 0
+                self.quit()
+                return
+            print(output, file=sys.stderr)
+            self.page("Steam isn't installed", error_text(output or ""),
+                      ("Try again (A)", self.install), ("Back to login (B)", self.quit))
+
+        def act(self, index):
+            if self.actions[index]:
+                self.actions[index]()
+
+        def key(self, _controller, keyval, _code, _state):
+            name = Gtk.accelerator_name(keyval, 0)
+            if name in ("Return", "KP_Enter", "a"):
+                self.act(0)
+            elif name in ("Escape", "b"):
+                self.act(1)
+            else:
+                return False
+            return True
+
+        def controllers(self):
+            # shortcut: reads controllers present at start, with Linux's A and B codes; a pad plugged in
+            # later or with other codes needs the touchscreen or a keyboard.
+            selector = selectors.DefaultSelector()
+            for path in list_devices():
+                try:
+                    device = InputDevice(path)
+                    if ecodes.BTN_SOUTH in device.capabilities().get(ecodes.EV_KEY, []):
+                        selector.register(device, selectors.EVENT_READ)
+                except OSError:
+                    pass
+            buttons = {ecodes.BTN_SOUTH: 0, ecodes.BTN_EAST: 1}
+            while selector.get_map():
+                for key, _ in selector.select():
+                    try:
+                        events = list(key.fileobj.read())
+                    except OSError:
+                        selector.unregister(key.fileobj)
+                        continue
+                    for event in events:
+                        if event.type == ecodes.EV_KEY and event.value == 1 and event.code in buttons:
+                            GLib.idle_add(self.act, buttons[event.code])
+
+    app = Preflight()
+    app.run([])
+    return app.result
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+        raise SystemExit(0)
+    raise SystemExit(0 if installed() else run())

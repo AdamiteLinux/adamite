@@ -29,7 +29,7 @@ add_adamite_repo() {
 
 # Keep each batch in the same transaction as its Containerfile install. Only the
 # named arguments are fingerprinted; repo allowlists can also include dependencies.
-batches=(homebrew nix foot brave netbird sessions sway-labwc wayland-tools ffmpeg)
+batches=(homebrew nix foot brave netbird sessions gamemode sway-labwc wayland-tools ffmpeg)
 
 # shellcheck disable=SC2016
 define_batch() {
@@ -68,6 +68,11 @@ define_batch() {
                 gtk3 python3-gobject-base # gtk-launch and the overview app catalog
                 python3-evdev python3-pyudev # niri's controller shortcuts
             )
+            ;;
+        gamemode)
+            # Gaming Mode: Gamescope, Steam's performance overlay, and xprop, which marks the Steam
+            # setup window as Steam's so Gamescope shows it.
+            packages=(gamescope mangohud xprop)
             ;;
         greeter) # Only in the experimental image, so it isn't in the list above
             add_adamite_repo adamite-greeter
