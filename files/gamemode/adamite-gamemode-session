@@ -1,0 +1,56 @@
+#!/bin/bash
+# Gaming Mode: Steam's console interface in Gamescope, like SteamOS and Anatase's Gamemode. The login
+# screen runs this; when Steam ends (its "Switch to Desktop" included), Gamescope and the session
+# end, and the login screen comes back.
+
+export XDG_CURRENT_DESKTOP=gamescope XDG_SESSION_DESKTOP=gamemode DESKTOP_SESSION=gamemode
+
+# Gamescope makes its keymap from libxkbcommon's variables, so pass on the system layout that the
+# installer or localectl set. Without it a non-US password or name comes out wrong.
+locale_property() {
+    local type value
+    read -r type value < <(busctl get-property org.freedesktop.locale1 /org/freedesktop/locale1 \
+        org.freedesktop.locale1 "$1" 2>/dev/null)
+    [[ $type == s ]] && value=${value#\"} && printf '%s' "${value%\"}"
+}
+layout=$(locale_property X11Layout)
+if [[ -n $layout ]]; then
+    XKB_DEFAULT_LAYOUT=$layout
+    XKB_DEFAULT_MODEL=$(locale_property X11Model)
+    XKB_DEFAULT_VARIANT=$(locale_property X11Variant)
+    XKB_DEFAULT_OPTIONS=$(locale_property X11Options)
+    export XKB_DEFAULT_LAYOUT XKB_DEFAULT_MODEL XKB_DEFAULT_VARIANT XKB_DEFAULT_OPTIONS
+fi
+
+# Files Gamescope, MangoApp and Steam share. Steam runs in a Flatpak, so they live in the runtime
+# directory, which the launcher shares into it.
+ADAMITE_GAMEMODE_DIR=$(mktemp -d -p "${XDG_RUNTIME_DIR:?}" gamescope.XXXXXXX) || exit 1
+export ADAMITE_GAMEMODE_DIR
+export GAMESCOPE_STATS=$ADAMITE_GAMEMODE_DIR/stats.pipe
+export MANGOHUD_CONFIGFILE=$ADAMITE_GAMEMODE_DIR/mangohud.config
+export GAMESCOPE_LIMITER_FILE=$ADAMITE_GAMEMODE_DIR/limiter
+mkfifo "$GAMESCOPE_STATS"
+echo no_display > "$MANGOHUD_CONFIGFILE"
+touch "$GAMESCOPE_LIMITER_FILE"
+export GAMESCOPE_MODE_SAVE_FILE=${XDG_CONFIG_HOME:-$HOME/.config}/gamescope/modes.cfg
+mkdir -p "${GAMESCOPE_MODE_SAVE_FILE%/*}" && touch "$GAMESCOPE_MODE_SAVE_FILE"
+
+# Services that D-Bus starts later, such as the portals, should see this session, not niri's.
+systemctl --user import-environment XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION \
+    XDG_SESSION_TYPE XDG_SESSION_ID
+systemctl --user stop xdg-desktop-portal.service xdg-desktop-portal-gnome.service \
+    xdg-desktop-portal-gtk.service 2>/dev/null
+
+ulimit -n 524288
+
+# The same options as Anatase's Gamemode, less those Fedora's Gamescope doesn't have. One Xwayland:
+# a stock Flatpak can only reach one X display, so Steam can't put games on a second.
+gamescope --backend drm --generate-drm-mode fixed -e -T "$GAMESCOPE_STATS" \
+    --default-touch-mode 4 --hide-cursor-delay 3000 --max-scale 2 --cursor-scale-height 720 \
+    -O '*,eDP-1,LVDS-1,DSI-1' -- /usr/libexec/adamite-gamemode-steam
+status=$?
+
+systemctl --user unset-environment XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION \
+    XDG_SESSION_TYPE XDG_SESSION_ID DISPLAY WAYLAND_DISPLAY
+rm -rf -- "$ADAMITE_GAMEMODE_DIR"
+exit "$status"

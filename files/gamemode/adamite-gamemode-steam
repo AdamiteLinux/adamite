@@ -1,0 +1,56 @@
+#!/bin/bash
+# Runs inside Gamescope, which sets DISPLAY and GAMESCOPE_WAYLAND_DISPLAY: installs Steam from
+# Flathub the first time, then starts it in its console interface. When Steam ends, so does this,
+# then Gamescope and the session.
+
+app=com.valvesoftware.Steam
+trap 'kill $(jobs -p) 2>/dev/null' EXIT
+
+# Steam's performance overlay. Steam writes the overlay's settings to MANGOHUD_CONFIGFILE.
+while true; do
+    mangoapp
+    echo "MangoApp exited with status $?; restarting" >&2
+    sleep 10
+done &
+
+/usr/libexec/adamite-gamemode-preflight || exit
+
+# Steam runs "steamos-session-select" for "Switch to Desktop". Ending Steam ends the session and
+# brings back the login screen, as on Anatase.
+# shortcut: assumes Steam finds the helper on PATH; if "Switch to Desktop" does nothing, exit from
+# Steam's power menu instead, and look for where Steam expects it.
+helpers=$XDG_RUNTIME_DIR/adamite-steam-bin
+install -d -m 0700 "$helpers"
+printf '#!/bin/sh\nexec /app/bin/steam -shutdown\n' > "$helpers/steamos-session-select"
+chmod 0755 "$helpers/steamos-session-select"
+
+# Steam asks Gamescope to save screenshots to a temporary path, then reads it back: share one.
+steam_tmp=$XDG_RUNTIME_DIR/steam-tmp
+install -d -m 0700 "$steam_tmp"
+
+# What SteamOS's session tells Steam about Gamescope, from Anatase's Gamemode, less what needs
+# SteamOS Manager, a second Xwayland or a writable /sys, which this setup doesn't have.
+export SRT_LOG_TO_JOURNAL=1 SRT_URLOPEN_PREFER_STEAM=1 SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0
+export STEAM_USE_MANGOAPP=1 STEAM_MANGOAPP_PRESETS_SUPPORTED=1 STEAM_MANGOAPP_HORIZONTAL_SUPPORTED=1
+export STEAM_DISABLE_MANGOAPP_ATOM_WORKAROUND=1
+export STEAM_GAMESCOPE_HDR_SUPPORTED=1 STEAM_GAMESCOPE_NIS_SUPPORTED=1 STEAM_GAMESCOPE_VRR_SUPPORTED=1
+export STEAM_GAMESCOPE_DYNAMIC_FPSLIMITER=1 STEAM_GAMESCOPE_HAS_TEARING_SUPPORT=1
+export STEAM_GAMESCOPE_TEARING_SUPPORTED=1 STEAM_GAMESCOPE_FANCY_SCALING_SUPPORT=1
+export STEAM_GAMESCOPE_COLOR_MANAGED=1 STEAM_GAMESCOPE_VIRTUAL_WHITE=1
+export STEAM_GAMESCOPE_DYNAMIC_REFRESH_IN_STEAM_SUPPORTED=0
+export STEAM_ENABLE_VOLUME_HANDLER=1 STEAM_DISABLE_AUDIO_DEVICE_SWITCHING=1
+export ENABLE_GAMESCOPE_WSI=1 vk_xwayland_wait_ready=false
+
+case $(cat /sys/class/dmi/id/board_name 2>/dev/null) in
+    Galileo) export STEAM_DISPLAY_REFRESH_LIMITS=45,90 ;;
+    Jupiter) export STEAM_DISPLAY_REFRESH_LIMITS=40,60 ;;
+esac
+
+flatpak run \
+    --filesystem="xdg-run/$GAMESCOPE_WAYLAND_DISPLAY:ro" \
+    --filesystem="xdg-run/${ADAMITE_GAMEMODE_DIR##*/}:rw" \
+    --filesystem=xdg-run/steam-tmp:create \
+    --filesystem=xdg-run/adamite-steam-bin:ro \
+    --env="TMPDIR=$steam_tmp" \
+    --env="PATH=/app/bin:/usr/bin:$helpers" \
+    "$app" -steamos3 -steampal -steamdeck -gamepadui
