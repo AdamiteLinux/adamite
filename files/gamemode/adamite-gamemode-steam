@@ -15,6 +15,31 @@ done &
 
 /usr/libexec/adamite-gamemode-preflight || exit
 
+# SteamOS Manager backs Steam's TDP and performance settings; it starts in the background so it
+# doesn't delay Steam.
+systemctl --user start --no-block steamos-manager.service
+
+# Battery figures for Steam, and drives mounted for Steam libraries, for as long as the session.
+/usr/libexec/vpower &
+udiskie -c /usr/share/adamite/gamemode/udiskie.yml -a -N -T -P &
+
+# IBus for Steam's input methods, on an address of this session's own so Steam's bundled IBus
+# doesn't find a daemon from an earlier session.
+export IBUS_ADDRESS=unix:path=$ADAMITE_GAMEMODE_DIR/ibus
+while true; do
+    ibus-daemon -r --panel=disable --emoji-extension=disable --address="$IBUS_ADDRESS"
+    echo "IBus exited with status $?; restarting" >&2
+    sleep 10
+done &
+
+# Steam's brightness slider writes the backlight itself; Flatpak's /sys is read-only, so hand the
+# files in. A udev rule makes them writable.
+bind_args=()
+for brightness in /sys/class/backlight/*/brightness; do
+    [[ -e $brightness ]] || continue
+    exec {fd}<>"$brightness" && bind_args+=(--bind-fd="$fd")
+done
+
 # Steam runs "steamos-session-select" for "Switch to Desktop". Ending Steam ends the session and
 # brings back the login screen, as on Anatase.
 # shortcut: assumes Steam finds the helper on PATH; if "Switch to Desktop" does nothing, exit from
@@ -28,8 +53,8 @@ chmod 0755 "$helpers/steamos-session-select"
 steam_tmp=$XDG_RUNTIME_DIR/steam-tmp
 install -d -m 0700 "$steam_tmp"
 
-# What SteamOS's session tells Steam about Gamescope, from Anatase's Gamemode, less what needs
-# SteamOS Manager, a second Xwayland or a writable /sys, which this setup doesn't have.
+# What SteamOS's session tells Steam about Gamescope, from Anatase's Gamemode, less what needs a
+# second Xwayland, which takes a patched Flatpak.
 export SRT_LOG_TO_JOURNAL=1 SRT_URLOPEN_PREFER_STEAM=1 SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0
 export STEAM_USE_MANGOAPP=1 STEAM_MANGOAPP_PRESETS_SUPPORTED=1 STEAM_MANGOAPP_HORIZONTAL_SUPPORTED=1
 export STEAM_DISABLE_MANGOAPP_ATOM_WORKAROUND=1
@@ -39,6 +64,7 @@ export STEAM_GAMESCOPE_TEARING_SUPPORTED=1 STEAM_GAMESCOPE_FANCY_SCALING_SUPPORT
 export STEAM_GAMESCOPE_COLOR_MANAGED=1 STEAM_GAMESCOPE_VIRTUAL_WHITE=1
 export STEAM_GAMESCOPE_DYNAMIC_REFRESH_IN_STEAM_SUPPORTED=0
 export STEAM_ENABLE_VOLUME_HANDLER=1 STEAM_DISABLE_AUDIO_DEVICE_SWITCHING=1
+export STEAM_ENABLE_DYNAMIC_BACKLIGHT=1
 export ENABLE_GAMESCOPE_WSI=1 vk_xwayland_wait_ready=false
 
 case $(cat /sys/class/dmi/id/board_name 2>/dev/null) in
@@ -51,6 +77,9 @@ flatpak run \
     --filesystem="xdg-run/${ADAMITE_GAMEMODE_DIR##*/}:rw" \
     --filesystem=xdg-run/steam-tmp:create \
     --filesystem=xdg-run/adamite-steam-bin:ro \
+    --talk-name=com.steampowered.SteamOSManager1 \
+    "${bind_args[@]}" \
     --env="TMPDIR=$steam_tmp" \
+    --env="IBUS_ADDRESS=$IBUS_ADDRESS" \
     --env="PATH=/app/bin:/usr/bin:$helpers" \
     "$app" -steamos3 -steampal -steamdeck -gamepadui

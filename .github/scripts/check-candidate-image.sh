@@ -60,7 +60,13 @@ grep -qx 'Exec=/usr/libexec/adamite-gamemode-session' /usr/share/wayland-session
 bash -n /usr/libexec/adamite-gamemode-session
 bash -n /usr/libexec/adamite-gamemode-steam
 /usr/bin/python3 /usr/libexec/adamite-gamemode-preflight --self-test
-command -v gamescope mangoapp xprop flatpak busctl
+command -v gamescope mangoapp xprop flatpak busctl udiskie ibus-daemon hhd steamosctl
+test -x /usr/libexec/steamos-manager
+test -x /usr/libexec/vpower
+test -s /usr/share/steamos-manager/devices/rog-ally-series.toml
+test "$(systemctl is-enabled hhd.service)" = enabled
+grep -qx "Environment=HHD_ADJ_DISABLE=1" /usr/lib/systemd/system/hhd.service.d/adamite.conf
+udevadm verify /usr/lib/udev/rules.d/70-adamite-backlight.rules
 # The setup screen's libraries: GTK 4 and its X11 part through GObject introspection, and evdev.
 /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "4.0"); gi.require_version("GdkX11", "4.0"); from gi.repository import Gtk, GdkX11; import evdev'
 
