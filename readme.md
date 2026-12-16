@@ -230,15 +230,9 @@ In niri you can get around with a game controller:
 | Right stick | Move the mouse pointer |
 | RB / RT | Left / right click |
 
-Controllers can be plugged in or paired at any time. The controller still works in apps as usual, so a game running in niri would also move niri's focus: play games in [Gaming Mode](#gaming-mode) instead. To drag windows by touch, hold Super (on a handheld, map a back button to Super) and drag with your finger.
+Controllers can be plugged in or paired at any time. The controller still works in apps as usual, so a game running in niri would also move niri's focus: play games in Gamemode instead. To drag windows by touch, hold Super (on a handheld, map a back button to Super) and drag with your finger.
 
 `adamite-niri-gamepad.service` does this. It only starts with niri, uses the Fedora packages python3-evdev and python3-pyudev, and only reads controllers that your login session already has access to. For the pointer it creates a virtual mouse through `/dev/uinput`, which Steam's device rules (Fedora's `steam-devices`, in both images) let your session use; without that access, everything but the pointer still works. While a window that reads the controller itself has focus (for now Adamite's installer), it leaves the controller to that window. To turn it off: `systemctl --user disable adamite-niri-gamepad.service`.
-
-## Gaming Mode
-
-**Gaming Mode** at the login screen is Steam's console interface in [Gamescope](https://github.com/ValveSoftware/gamescope), like SteamOS and Anatase's Gamemode. The first time, it offers to install Steam from Flathub (`com.valvesoftware.Steam`, about 1 GB); press A, tap or press Enter to install, or B to go back to the login screen. Steam's **Switch to Desktop** ends the session and brings back the login screen, where you pick niri again. The login screen remembers Gaming Mode as your last session.
-
-Gamescope and MangoHud (Steam's performance overlay) come from Fedora. Compared with SteamOS or Anatase, Steam can't set the TDP or fan, change the screen brightness from its quick menu, or run games on a second Xwayland: those need SteamOS Manager, a writable `/sys` or Anatase's patched Flatpak, which aren't in Fedora. Handheld buttons such as the ROG Ally's extra keys need Handheld Daemon, which isn't included yet.
 
 ## Frequently Asked Questions
 The base image does not include a "Return to Gamemode" shortcut or autologin
