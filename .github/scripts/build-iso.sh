@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build one ISO: Fedora's, with its installer (Anaconda) taken out and a live Adamite put in that
-# starts in niri and opens Adamite's installer, plus the Adamite image that installer copies. Only
-# Fedora's signed boot files are kept, untouched.
+# Build one ISO: Fedora's, with its installer (Anaconda) taken out and the Adamite image put in as a
+# live system, which starts in niri and opens Adamite's installer. The installer downloads Adamite, or
+# copies this same live system (experimental). Only Fedora's signed boot files are kept, untouched.
 set -Eeuo pipefail
 
 if [[ $# != 2 ]]; then
@@ -32,27 +32,21 @@ if ! sha256sum -c --status <<<"$fedora_sha256  $fedora_iso" 2>/dev/null; then
 fi
 
 ln -- "$fedora_iso" "$work/fedora.iso"
-# Repack the image with the chunkah it ships, because its lower layers still hold what later steps
-# deleted, like Fedora's kernel. /sysroot is only a second copy of Fedora's files for ostree, and
-# the dropped labels describe that copy.
-podman run --rm --network=none --security-opt label=disable \
-    --mount "type=image,src=$image,dst=/rootfs" --volume "$work:/work" \
-    --env CHUNKAH_CONFIG_STR="$(podman image inspect --format '{{json .Config}}' "$image")" \
-    "$image" chunkah build --rootfs /rootfs --prune /sysroot/ --compressed \
-    --label ostree.commit- --label ostree.final-diffid- --label ostree.linux- \
-    --label rpmostree.inputhash- --output oci:/work/adamite --tag adamite
 
-# The live system: files/fedora-bootc/live/Containerfile on top of the image, packed into a squashfs
-# that the live initramfs starts. Its files carry the container's SELinux label here, so each one gets
-# the label the image's own policy gives its path instead. Neither initramfs is needed inside it.
+# The live system is the image, packed into a squashfs, with its kernel and an initramfs that starts it
+# from the ISO (files/fedora-bootc/live/Containerfile). Its files carry the container's SELinux label here,
+# so each one gets the label the image's own policy gives its path instead. Its settings go next to it,
+# for installing it from the ISO.
 podman build --build-arg IMAGE="$image" --file "$repo/files/fedora-bootc/live/Containerfile" \
     --tag "$live" "$repo"
+mkdir "$work/live"
+podman image inspect --format '{{json .Config}}' "$image" > "$work/live/image-config.json"
 podman run --rm -i --network=none --security-opt label=disable \
-    --mount "type=image,src=$live,dst=/rootfs" --volume "$work:/work" "$live" bash -euo pipefail <<'LIVE'
-mkdir /work/live
+    --mount "type=image,src=$image,dst=/rootfs" --mount "type=image,src=$live,dst=/live" \
+    --volume "$work:/work" "$live" bash -euo pipefail <<'LIVE'
 kernel=$(ls /rootfs/usr/lib/modules)
 cp "/rootfs/usr/lib/modules/$kernel/vmlinuz" /work/live/vmlinuz
-cp "/rootfs/usr/lib/modules/$kernel/initramfs-live.img" /work/live/initrd.img
+cp "/live/usr/lib/modules/$kernel/initramfs-live.img" /work/live/initrd.img
 python3 - <<'PY'
 import fnmatch, glob, os, selinux, tomllib
 
@@ -64,8 +58,9 @@ for path in sorted(glob.glob("/rootfs/usr/lib/bootc/kargs.d/*.toml")):
 with open("/work/live/kargs", "w") as file:
     file.write(" ".join(kargs))
 
-# Left out of the squashfs. mksquashfs gets the same list, and must not get labels for them.
-exclude = ["sysroot/*", "boot/*", "usr/lib/modules/*/initramfs*.img"]
+# Left out of the squashfs, and empty in the image anyway. mksquashfs gets the same list, and must not
+# get labels for them.
+exclude = ["sysroot/*", "boot/*"]
 with open("/work/exclude", "w") as file:
     file.write("\n".join(exclude) + "\n")
 
@@ -119,7 +114,9 @@ for path in sys.argv[1:]:
     def live(title, extra=""):
         return (f"menuentry '{title}' --class fedora --class gnu-linux --class gnu --class os {{\n"
                 f"\tlinux /adamite-live/vmlinuz root=live:CDLABEL={label} rd.live.image rd.live.dir=adamite-live "
-                f"rd.live.squashimg=squashfs.img rd.live.overlay.overlayfs=1 {kargs}{extra}\n"
+                f"rd.live.squashimg=squashfs.img rd.live.overlay.overlayfs=1 {kargs} "
+                # There's no bootloader to update in a live system, and bootupd's service fails looking for one.
+                f"systemd.mask=bootloader-update.service{extra}\n"
                 f"\tinitrd /adamite-live/initrd.img\n}}\n")
 
     first = re.search(r"^(menuentry|submenu) ", menu, re.M)
@@ -137,7 +134,8 @@ mcopy -o -i boot/gpt_part2_efi.img uefi.cfg ::/EFI/BOOT/grub.cfg
 xorriso -indev fedora.iso -outdev adamite.iso -compliance iso_9660_level=3 -boot_image any replay \
     -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B boot/gpt_part2_efi.img \
     -update uefi.cfg /EFI/BOOT/grub.cfg -update bios.cfg /boot/grub2/grub.cfg \
-    -rm /images/install.img -- -rm_r /images/pxeboot -- -map adamite /adamite \
+    -rm /images/install.img -- -rm_r /images/pxeboot -- \
+    -map live/image-config.json /adamite-live/image-config.json \
     -map live/vmlinuz /adamite-live/vmlinuz -map live/initrd.img /adamite-live/initrd.img \
     -map live/squashfs.img /adamite-live/squashfs.img
 TOOLS

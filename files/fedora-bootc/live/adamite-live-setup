@@ -1,0 +1,24 @@
+#!/usr/bin/bash
+# Turns the image into the ISO's live system, at every start from the ISO (see adamite-live-setup.service):
+# liveuser logs straight into niri, where Adamite's installer opens. The image itself stays untouched,
+# so the installer can copy it from the USB stick (adamite-live-image).
+set -euo pipefail
+
+# Its password is empty, so Noctalia's lock screen still lets it back in, and sudo asks for none, as on
+# Fedora's live ISOs: nothing in the live system is secret.
+useradd --create-home --groups wheel --comment 'Live user' liveuser
+usermod --password '' liveuser
+printf 'liveuser ALL=(ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/liveuser
+chmod 0440 /etc/sudoers.d/liveuser
+printf '\n[initial_session]\ncommand = "niri-session"\nuser = "liveuser"\n' >> /etc/greetd/config.toml
+# niri's hotkey pop-up would cover the installer, and a controller can't close it.
+sed -i 's|^    // skip-at-startup$|    skip-at-startup|' /etc/niri/config.kdl
+
+# The installer in the launcher, and open at login.
+entry=/usr/share/adamite/live/install-adamite.desktop
+runuser -u liveuser -- install -D -m 0644 "$entry" /home/liveuser/.local/share/applications/install-adamite.desktop
+runuser -u liveuser -- install -D -m 0644 "$entry" /home/liveuser/.config/autostart/install-adamite.desktop
+
+if selinuxenabled; then
+    restorecon -R /etc/sudoers.d /etc/greetd /etc/niri /home/liveuser
+fi

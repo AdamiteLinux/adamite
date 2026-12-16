@@ -59,6 +59,7 @@ RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image
     --mount=type=bind,source=keys,target=/run/adamite-keys \
     bash /tmp/image-packages.sh install greeter && \
     bash /tmp/image-packages.sh install toolkit && \
+    bash /tmp/image-packages.sh install installer && \
     dnf -y install --setopt=install_weak_deps=False \
         oo7-daemon oo7-portal pam_oo7 Thunar gnome-disk-utility f45-backgrounds-base && \
     systemctl --global enable oo7-daemon.service
@@ -238,6 +239,13 @@ RUN dnf -y remove qemu-user-static \
 # Flathub, with no apps from it until asked: the launcher entry runs `adamite install bazaar`.
 COPY files/flatpak/flathub.flatpakrepo /etc/flatpak/remotes.d/flathub.flatpakrepo
 COPY files/flatpak/adamite-install-bazaar.desktop /usr/share/applications/
+
+# The ISO starts this image as its live system. These only act there: they log liveuser into niri with
+# Adamite's installer open, and pack the image for installing without the internet.
+COPY files/fedora-bootc/live/adamite-live-setup.service /usr/lib/systemd/system/
+COPY --chmod=0755 files/fedora-bootc/live/adamite-live-setup files/fedora-bootc/live/adamite-live-image \
+    files/fedora-bootc/live/adamite-installer-live /usr/libexec/
+COPY files/fedora-bootc/live/install-adamite.desktop /usr/share/adamite/live/
 
 # Last, since it names units from the packages above.
 COPY files/fedora-bootc/10-adamite.preset /usr/lib/systemd/system-preset/10-adamite.preset

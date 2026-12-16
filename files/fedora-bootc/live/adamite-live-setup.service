@@ -1,0 +1,14 @@
+[Unit]
+Description=Set up the live system on Adamite's ISO
+# Only the ISO starts Adamite with this. Installed systems skip it.
+ConditionKernelCommandLine=rd.live.image
+ConditionPathExists=/run/rootfsbase
+After=systemd-sysusers.service systemd-tmpfiles-setup.service
+Before=greetd.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/adamite-live-setup
+
+[Install]
+WantedBy=multi-user.target

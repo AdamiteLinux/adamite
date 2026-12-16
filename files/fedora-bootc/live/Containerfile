@@ -1,40 +1,13 @@
-# The live system on the ISO: the experimental image, plus what it needs to start from the ISO and
-# open Adamite's installer. Only .github/scripts/build-iso.sh builds it, from the image it is given;
-# installed systems get none of this, since the installer copies the image on the ISO, not this one.
+# The live system's initramfs, which starts the image from the squashfs on the ISO. Only
+# .github/scripts/build-iso.sh builds this, from the image it is given, and only takes the initramfs:
+# the squashfs is the image itself, which sets up the live system when it starts (adamite-live-setup).
 ARG IMAGE
 FROM $IMAGE
 
-# adamite-installer comes from the same signed repo as the greeter. dracut-live, from Fedora, starts
-# a system from a squashfs on the ISO.
-RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
-    --mount=type=bind,source=keys,target=/run/adamite-keys \
-    bash /tmp/image-packages.sh install installer && \
-    dnf -y install --setopt=install_weak_deps=False dracut-live
-
-COPY files/fedora-bootc/live/liveuser.sudoers /etc/sudoers.d/liveuser
-COPY files/fedora-bootc/live/adamite-live.conf /usr/lib/tmpfiles.d/adamite-live.conf
-COPY files/fedora-bootc/live/install-adamite.desktop /usr/share/applications/install-adamite.desktop
-COPY --chmod=0755 files/fedora-bootc/live/adamite-installer-live /usr/libexec/adamite-installer-live
-
-# liveuser logs straight into niri, where the installer opens. Its password is empty, so Noctalia's
-# lock screen still lets it back in, and sudo asks for none: nothing on the ISO is secret. niri's
-# hotkey pop-up would cover the installer, and a controller can't close it.
-# The initramfs gets dracut's live module; it is built for any PC, not just this one. dracut copies
-# /root, a link to /var/roothome, which the image's last step removed. There is no bootloader to
-# update in a live system, and bootupd's service fails looking for one.
-RUN systemctl mask bootloader-update.service && \
-    useradd --create-home --groups wheel --comment 'Live user' liveuser && \
-    usermod --password '' liveuser && \
-    chmod 0440 /etc/sudoers.d/liveuser && \
-    visudo --check --quiet && \
-    printf '\n[initial_session]\ncommand = "niri-session"\nuser = "liveuser"\n' >> /etc/greetd/config.toml && \
-    mkdir -p /etc/xdg/autostart && \
-    ln -s /usr/share/applications/install-adamite.desktop /etc/xdg/autostart/install-adamite.desktop && \
-    sed -i 's|^    // skip-at-startup$|    skip-at-startup|' /etc/niri/config.kdl && \
-    grep -qx '    skip-at-startup' /etc/niri/config.kdl && \
-    niri validate --config /etc/niri/config.kdl && \
+# dracut-live, from Fedora, starts a system from a squashfs on the ISO. The initramfs is built for any
+# PC, not just this one. dracut copies /root, a link to /var/roothome, which the image's last step removed.
+RUN dnf -y install --setopt=install_weak_deps=False dracut-live && \
     kver=$(ls /usr/lib/modules) && \
     mkdir -p /var/roothome && \
     dracut --no-hostonly --no-hostonly-cmdline --add dmsquash-live --kver "$kver" --force \
-        "/usr/lib/modules/$kver/initramfs-live.img" && \
-    rm -rf /var/cache /var/lib/dnf /var/log/*
+        "/usr/lib/modules/$kver/initramfs-live.img"

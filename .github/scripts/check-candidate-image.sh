@@ -92,3 +92,17 @@ if grep -E 'parser error|\[([^]]*/)?(config/|common/(xml|parse)|action\.c:|theme
     echo 'The labwc parser reported configuration errors.' >&2
     exit 1
 fi
+
+printf '\nChecking the live system setup the ISO runs, here in this throwaway container\n'
+test "$(systemctl is-enabled adamite-live-setup.service)" = enabled
+command -v adamite-installer tar zstd nm-online
+/usr/bin/python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' /usr/libexec/adamite-live-image
+sh -n /usr/libexec/adamite-installer-live
+/usr/libexec/adamite-live-setup
+visudo --check --quiet
+grep -qx '    skip-at-startup' /etc/niri/config.kdl
+niri validate --config /etc/niri/config.kdl
+grep -qx 'user = "liveuser"' /etc/greetd/config.toml
+desktop-file-validate /home/liveuser/.config/autostart/install-adamite.desktop
+test "$(stat -c %U /home/liveuser/.config /home/liveuser/.local/share/applications)" = "liveuser
+liveuser"

@@ -1,0 +1,82 @@
+#!/usr/bin/python3 -I
+"""Packs the ISO's live system, as the ISO has it, into a one-layer OCI image in memory, so that
+adamite-installer can install Adamite without the internet. The live system is Adamite's image:
+/run/rootfsbase is its untouched files, and the ISO has the image's settings next to them."""
+import hashlib, json, os, shutil, subprocess
+
+ROOT = "/run/rootfsbase"
+SETTINGS = "/run/initramfs/live/adamite-live/image-config.json"
+OUT = "/run/adamite-live-image"
+
+
+def blob(path_or_bytes, blobs):
+    """Moves a file, or writes bytes, to blobs/sha256/<digest>, and returns its descriptor."""
+    digest = hashlib.sha256()
+    if isinstance(path_or_bytes, bytes):
+        digest.update(path_or_bytes)
+        size = len(path_or_bytes)
+    else:
+        with open(path_or_bytes, "rb") as file:
+            while chunk := file.read(1 << 20):
+                digest.update(chunk)
+        size = os.path.getsize(path_or_bytes)
+    target = os.path.join(blobs, digest.hexdigest())
+    if isinstance(path_or_bytes, bytes):
+        with open(target, "wb") as file:
+            file.write(path_or_bytes)
+    else:
+        os.replace(path_or_bytes, target)
+    return {"digest": "sha256:" + digest.hexdigest(), "size": size}
+
+
+def pack(root, settings, out):
+    blobs = os.path.join(out, "blobs", "sha256")
+    os.makedirs(blobs)
+    layer = os.path.join(out, "layer.tar.zst")
+    # tar's output is hashed on its way to zstd: that's the layer's diff ID. bootc labels the files for
+    # SELinux itself, as for any image, so only file capabilities come along.
+    tar = subprocess.Popen(
+        ["tar", "-C", root, "--create", "--numeric-owner", "--xattrs",
+         "--xattrs-include=security.capability", "."],
+        stdout=subprocess.PIPE)
+    with open(layer, "wb") as packed:
+        zstd = subprocess.Popen(["zstd", "-T0", "-3", "-q", "-c"], stdin=subprocess.PIPE, stdout=packed)
+        diff_id = hashlib.sha256()
+        while chunk := tar.stdout.read(1 << 20):
+            diff_id.update(chunk)
+            zstd.stdin.write(chunk)
+        zstd.stdin.close()
+        if tar.wait() or zstd.wait():
+            raise SystemExit(f"adamite-live-image: tar exited {tar.returncode}, zstd {zstd.returncode}")
+    layer = blob(layer, blobs)
+    with open(settings) as file:
+        config = json.load(file)
+    # These describe the image's own layers, which this one-layer image doesn't have, and bootc checks them.
+    for label in ("ostree.commit", "ostree.final-diffid", "ostree.linux", "rpmostree.inputhash"):
+        (config.get("Labels") or {}).pop(label, None)
+    config = blob(json.dumps({
+        "architecture": "amd64", "os": "linux", "config": config,
+        "rootfs": {"type": "layers", "diff_ids": ["sha256:" + diff_id.hexdigest()]},
+        # bootc wants one history entry for each layer.
+        "history": [{"created_by": "adamite-live-image"}],
+    }).encode(), blobs)
+    manifest = blob(json.dumps({
+        "schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "config": {"mediaType": "application/vnd.oci.image.config.v1+json", **config},
+        "layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar+zstd", **layer}],
+    }).encode(), blobs)
+    with open(os.path.join(out, "index.json"), "w") as file:
+        json.dump({"schemaVersion": 2, "manifests": [{
+            "mediaType": "application/vnd.oci.image.manifest.v1+json", **manifest,
+            "annotations": {"org.opencontainers.image.ref.name": "adamite"}}]}, file)
+    with open(os.path.join(out, "oci-layout"), "w") as file:
+        json.dump({"imageLayoutVersion": "1.0.0"}, file)
+
+
+if __name__ == "__main__":
+    # In its own memory, which is freed when the live system ends. A second try starts over.
+    os.makedirs(OUT, exist_ok=True)
+    if os.path.ismount(OUT):
+        subprocess.run(["umount", OUT], check=True)
+    subprocess.run(["mount", "-t", "tmpfs", "-o", "mode=0700,size=90%", "adamite-live-image", OUT], check=True)
+    pack(ROOT, SETTINGS, OUT)
