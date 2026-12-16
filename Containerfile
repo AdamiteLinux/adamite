@@ -86,15 +86,6 @@ RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image
 # controller's stick mouse in niri, and access to Steam's own controllers.
 RUN dnf -y install --setopt=install_weak_deps=False steam-devices
 
-# Gaming Mode, a login screen session like Anatase's Gamemode: Steam's console interface in
-# Gamescope. Steam itself comes from Flathub the first time the session starts.
-RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
-    --mount=type=bind,source=keys,target=/run/adamite-keys \
-    bash /tmp/image-packages.sh install gamemode
-COPY files/gamemode/gamemode.desktop /usr/share/wayland-sessions/
-COPY --chmod=0755 files/gamemode/adamite-gamemode-session files/gamemode/adamite-gamemode-steam \
-    files/gamemode/adamite-gamemode-preflight /usr/libexec/
-
 RUN dnf -y install --setopt=install_weak_deps=False labwc xdg-desktop-portal-wlr
 COPY files/wayland-sessions/labwc.desktop /usr/share/wayland-sessions/
 COPY files/labwc/rc.xml files/labwc/autostart /etc/xdg/labwc/

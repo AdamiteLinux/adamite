@@ -1,6 +1,0 @@
-[Desktop Entry]
-Name=Gaming Mode
-Comment=Steam's console interface in Gamescope, like SteamOS
-Exec=/usr/libexec/adamite-gamemode-session
-Type=Application
-DesktopNames=gamescope

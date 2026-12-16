@@ -54,16 +54,6 @@ for path in /nix/store/x-y/bin/z /var/lib/nix/store/x-y/bin/z; do
     [[ $(matchpathcon -n "$path") == *:bin_t:* ]]
 done
 [[ $(matchpathcon -n /nix/var/nix/db) == *:var_lib_t:* ]]
-printf '\nChecking Gaming Mode: its session, launchers and the tools they call\n'
-# desktop-file-validate rejects every session file's DesktopNames, so check what the greeter reads.
-grep -qx 'Exec=/usr/libexec/adamite-gamemode-session' /usr/share/wayland-sessions/gamemode.desktop
-bash -n /usr/libexec/adamite-gamemode-session
-bash -n /usr/libexec/adamite-gamemode-steam
-/usr/bin/python3 /usr/libexec/adamite-gamemode-preflight --self-test
-command -v gamescope mangoapp xprop flatpak busctl
-# The setup screen's libraries: GTK 4 and its X11 part through GObject introspection, and evdev.
-/usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "4.0"); gi.require_version("GdkX11", "4.0"); from gi.repository import Gtk, GdkX11; import evdev'
-
 printf '\nChecking labwc with its headless compositor\n'
 sh -n /etc/xdg/labwc/autostart
 test -s /etc/xdg/labwc/rc.xml
