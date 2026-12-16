@@ -230,6 +230,12 @@ COPY files/flatpak/adamite-flatpak-preinstall.service /usr/lib/systemd/system/ad
 COPY files/fedora-bootc/10-adamite.preset /usr/lib/systemd/system-preset/10-adamite.preset
 RUN systemctl preset $(awk '/^(en|dis)able/ { print $2 }' /usr/lib/systemd/system-preset/10-adamite.preset)
 
+# Installs without a /boot partition keep /boot on the root filesystem, bind-mounted by ostree.
+# systemd-gpt-auto-generator then puts an idle-expiring EFI automount over it, and applying an
+# update at shutdown fails ("Remounting /boot read-write: Invalid argument"). A mask in /usr/lib
+# outranks the generator's late unit. bootupd mounts the EFI partition itself when it needs it.
+RUN ln -s /dev/null /usr/lib/systemd/system/boot.automount
+
 # Fail if a package brings KDE or Qt back in.
 RUN ! rpm -qa | grep -iE '^(kf[56]|kde|plasma|breeze|dolphin|kio|kwin|kwallet|pam-kwallet|qt[56])'
 
