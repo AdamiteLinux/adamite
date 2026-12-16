@@ -1,0 +1,6 @@
+# Gaming Mode mounts drives so Steam can use them as libraries: only the Linux filesystems Steam
+# can run games from, never the internal disk's other partitions or Windows drives.
+device_config:
+  - id_type: [ext4, btrfs, f2fs]
+    ignore: false
+  - ignore: true

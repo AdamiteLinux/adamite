@@ -1,0 +1,4 @@
+# Steam's brightness slider in Gaming Mode writes the screen's brightness itself, from inside its
+# Flatpak, so the file must be writable by the session. As on Anatase, anyone may set it; it only
+# changes brightness.
+ACTION=="add", SUBSYSTEM=="backlight", TEST=="brightness", RUN+="/usr/bin/chmod 0666 /sys%p/brightness"

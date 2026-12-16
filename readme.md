@@ -238,7 +238,14 @@ Controllers can be plugged in or paired at any time. The controller still works 
 
 **Gaming Mode** at the login screen is Steam's console interface in [Gamescope](https://github.com/ValveSoftware/gamescope), like SteamOS and Anatase's Gamemode. The first time, it offers to install Steam from Flathub (`com.valvesoftware.Steam`, about 1 GB); press A, tap or press Enter to install, or B to go back to the login screen. Steam's **Switch to Desktop** ends the session and brings back the login screen, where you pick niri again. The login screen remembers Gaming Mode as your last session.
 
-Gamescope and MangoHud (Steam's performance overlay) come from Fedora. Compared with SteamOS or Anatase, Steam can't set the TDP or fan, change the screen brightness from its quick menu, or run games on a second Xwayland: those need SteamOS Manager, a writable `/sys` or Anatase's patched Flatpak, which aren't in Fedora. Handheld buttons such as the ROG Ally's extra keys need Handheld Daemon, which isn't included yet.
+Gamescope, MangoHud (Steam's performance overlay), udiskie and IBus come from Fedora. Valve's SteamOS Manager (the TDP and performance settings in Steam's quick menu) and vpower (battery figures), and Handheld Daemon, come from [adamite-pkgs](https://github.com/lutvzn/adamite-pkgs), built from their upstream sources:
+
+- **TDP and performance:** SteamOS Manager sets them on devices it has a profile for, such as the ROG Ally and Legion Go. Handheld Daemon's own TDP controls are off, so the two don't fight.
+- **Handheld controls:** Handheld Daemon runs on every boot and makes built-in controls, including the ROG Ally's extra buttons, one controller Steam knows. Its settings are in hhd-ui, which isn't included.
+- **Brightness:** Steam's slider works because a udev rule lets anyone write the screen's brightness, as on Anatase. It only changes brightness.
+- **SD cards and drives** with ext4, Btrfs or F2FS are mounted while Gaming Mode runs, so Steam can use them as libraries.
+
+Unlike Anatase, games run on the same Xwayland as Steam: a second one needs Anatase's patched Flatpak. There's no "Return to Gaming Mode" shortcut in niri: log out and pick Gaming Mode at the login screen.
 
 ## Frequently Asked Questions
 The base image does not include a "Return to Gamemode" shortcut or autologin
