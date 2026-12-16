@@ -277,7 +277,7 @@ def greeter(vm, service):
 
 def brave(vm, desktop):
     vm.check(f"{desktop}: starting installed Brave Origin on Wayland", USER_ENV + """
-        test -x /var/opt/brave.com/brave-origin/brave-origin
+        test -x /opt/brave.com/brave-origin/brave-origin
         as_user systemd-run --user --quiet --collect --unit=adamite-candidate-brave \\
             /usr/bin/brave-origin --ozone-platform=wayland --no-first-run --no-default-browser-check about:blank
     """)
@@ -287,7 +287,7 @@ def brave(vm, desktop):
         group=$(as_user systemctl --user show adamite-candidate-brave -p ControlGroup --value)
         test -n "$group"
         for pid in $(cat "/sys/fs/cgroup$group/cgroup.procs"); do
-            if [[ $(readlink "/proc/$pid/exe") == /usr/lib/opt/brave.com/brave-origin/brave ]] &&
+            if [[ $(readlink "/proc/$pid/exe") == /opt/brave.com/brave-origin/brave ]] &&
                 tr '\\0' '\\n' < "/proc/$pid/cmdline" | grep -Fx -- --password-store=gnome-libsecret; then
                 exit 0
             fi
