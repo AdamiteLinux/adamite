@@ -83,7 +83,7 @@ jobs:
         run: |
           out=/mnt/adamite-chunked
           sudo podman run --rm --pull=newer --security-opt label=disable \
-            --mount "type=image,src=$IMAGE,dest=/chunkah" --volume /mnt:/out \
+            --mount "type=image,source=$IMAGE,target=/chunkah" --volume /mnt:/out \
             --env CHUNKAH_CONFIG_STR="$(sudo podman inspect "$IMAGE")" \
             registry.fedoraproject.org/fedora:45 bash -euo pipefail -c '
               dnf -y -q install --setopt=install_weak_deps=False chunkah
