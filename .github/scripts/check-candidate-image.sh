@@ -26,11 +26,12 @@ for package in adamite-hyprland-plugin-sdk gcc-c++; do
 done
 printf '\nChecking niri with validate\n'
 as_user niri validate --config /etc/niri/config.kdl
-printf '\nChecking the niri controller service\n'
-test "$(systemctl --global is-enabled adamite-niri-gamepad.service)" = enabled
+printf '\nChecking the controller service and the touch keyboard\n'
+test "$(systemctl --global is-enabled adamite-gamepad.service)" = enabled
+test -x /usr/bin/adamite-keyboard
 # With no controller it waits for one; 124 means timeout stopped it, not a crash.
 status=0
-as_user timeout 2 /usr/libexec/adamite-niri-gamepad || status=$?
+as_user env XDG_CURRENT_DESKTOP=niri timeout 2 /usr/libexec/adamite-gamepad || status=$?
 test "$status" = 124
 printf '\nChecking Noctalia defaults and bundled overview search\n'
 as_user noctalia config validate /usr/share/adamite/noctalia/config.toml

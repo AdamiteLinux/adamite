@@ -210,24 +210,29 @@ noctalia_msg() {
 """
 
 
-# Plugs in a virtual controller as root, presses the left stick in (L3), then unplugs it. udev gives the
+# Plugs in a virtual controller as root, presses one button, then unplugs it. udev gives the
 # logged-in session access to it, as it would to a real controller.
-CONTROLLER_L3 = """
+CONTROLLER = """
 /usr/bin/python3 - <<'PY'
 import time
 from evdev import AbsInfo, UInput, ecodes as e
 axis = AbsInfo(0, -32768, 32767, 16, 128, 0)
-pad = UInput({e.EV_KEY: [e.BTN_SOUTH, e.BTN_EAST, e.BTN_THUMBL],
+pad = UInput({e.EV_KEY: [e.BTN_SOUTH, e.BTN_EAST, e.BTN_THUMBL, e.BTN_THUMBR],
               e.EV_ABS: [(e.ABS_X, axis), (e.ABS_Y, axis)]}, name="Adamite check controller")
 time.sleep(3)  # udev's ACL, then the service opening it
 for value in (1, 0):
-    pad.write(e.EV_KEY, e.BTN_THUMBL, value)
+    pad.write(e.EV_KEY, e.%s, value)
     pad.syn()
 time.sleep(1)
 pad.close()
-print("pressed L3")
+print("pressed %s")
 PY
 """
+
+
+def press(button):
+    return CONTROLLER.replace("%s", button)
+
 
 # Read-only snapshot for the artifacts; listing wallets never opens one.
 WALLET_STATE = USER_ENV + """
@@ -441,13 +446,20 @@ def desktops(vm):
         ! grep -E '{foot}' <<< "$windows"
     """, 25)
     vm.ready("niri: the controller service is running", USER_ENV + """
-        as_user systemctl --user is-active --quiet adamite-niri-gamepad.service
+        as_user systemctl --user is-active --quiet adamite-gamepad.service
         grep -F 'Adamite controller mouse' /proc/bus/input/devices
     """, 25)
-    vm.check("niri: a virtual controller pressed L3", CONTROLLER_L3, 30)
+    vm.check("niri: a virtual controller pressed L3", press("BTN_THUMBL"), 30)
     vm.ready("niri: L3 on a controller opened the overview and its search", overview_search, 25)
-    vm.check("niri: a virtual controller pressed L3 again", CONTROLLER_L3, 30)
+    vm.check("niri: a virtual controller pressed L3 again", press("BTN_THUMBL"), 30)
     vm.ready("niri: L3 on a controller closed the overview", overview_closed, 25)
+    vm.check("niri: a virtual controller pressed R3", press("BTN_THUMBR"), 30)
+    vm.ready("niri: R3 on a controller opened the touch keyboard", NIRI_ENV + "\nniri_msg layers | grep -F adamite-keyboard", 25)
+    vm.check("niri: a virtual controller pressed B", press("BTN_EAST"), 30)
+    vm.ready("niri: B on a controller closed the touch keyboard", NIRI_ENV + """
+        layers=$(niri_msg layers)
+        ! grep -F adamite-keyboard <<< "$layers"
+    """, 25)
     # GNOME's portal shares through niri itself. oo7 is the secret store, unlocked at login.
     vm.ready("niri: the live ScreenCast portal advertises monitor and window capture", USER_ENV + """
         types=$(as_user busctl --user --timeout=8s get-property org.freedesktop.portal.Desktop \\

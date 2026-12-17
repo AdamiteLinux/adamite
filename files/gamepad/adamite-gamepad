@@ -1,17 +1,20 @@
 #!/usr/bin/python3
-"""Drive niri with a game controller.
+"""Drive niri or Hyprland with a game controller.
 
 Left stick: move focus (hold to keep moving). D-pad: move the window. L3 (press the left stick):
-overview. Right stick: mouse pointer, RB: left click, RT: right click. While an app that reads the
-controller itself has focus (OWN_CONTROLLER), only the pointer and clicks work.
+overview. R3: touch keyboard. Right stick: mouse pointer, RB: left click, RT: right click. While an
+app that reads the controller itself has focus (OWN_CONTROLLER), only the pointer and clicks work.
 
 No device is grabbed, so the focused app sees the controller too. It's meant for the desktop:
-play games in a separate session. Controllers can come and go while it runs.
+play games in a separate session. Only the touch keyboard grabs it while it's open, to type with it.
+Controllers can come and go while it runs.
 """
 import json
 import math
+import os
 import selectors
 import subprocess
+import sys
 import time
 
 import evdev
@@ -19,24 +22,63 @@ import pyudev
 from evdev import ecodes as e
 from evdev.uinput import UInputError
 
-FOCUS = {
-    "left": "focus-column-left",
-    "right": "focus-column-right",
-    "up": "focus-window-or-workspace-up",
-    "down": "focus-window-or-workspace-down",
+NIRI = {
+    ("focus", "left"): "focus-column-left",
+    ("focus", "right"): "focus-column-right",
+    ("focus", "up"): "focus-window-or-workspace-up",
+    ("focus", "down"): "focus-window-or-workspace-down",
+    ("move", "left"): "move-column-left",
+    ("move", "right"): "move-column-right",
+    ("move", "up"): "move-window-up-or-to-workspace-up",
+    ("move", "down"): "move-window-down-or-to-workspace-down",
+    ("overview", None): "toggle-overview",
 }
-MOVE = {
-    "left": "move-column-left",
-    "right": "move-column-right",
-    "up": "move-window-up-or-to-workspace-up",
-    "down": "move-window-down-or-to-workspace-down",
-}
+# The same for Hyprland, in its Lua. Without a window in that direction Hyprland would focus any other one,
+# so this looks first, and goes to the workspace above or below instead, as niri does. It returns what
+# is left for hyprland() to do. Hyprland has no overview: Noctalia's window switcher stands in for it.
+HYPRLAND = """
+local verb, direction, own = "%s", "%s", "%s"
+for _, layer in ipairs(hl.get_layers()) do
+  if layer.namespace == "noctalia-window-switcher" then return "switcher" end
+end
+local window = hl.get_active_window()
+if window and own:find(" " .. window.class .. " ", 1, true) then return "own" end
+if verb ~= "focus" and verb ~= "move" then return verb end
+
+local vertical = direction == "up" or direction == "down"
+local along, across = vertical and "y" or "x", vertical and "x" or "y"
+local back = direction == "up" or direction == "left"
+local here = hl.get_active_workspace()
+for _, other in ipairs(window and hl.get_windows() or {}) do
+  local first, second = other, window
+  if not back then first, second = window, other end
+  if other.address ~= window.address and other.workspace and other.workspace.id == here.id and not other.hidden
+      and first.at[along] + first.size[along] <= second.at[along]
+      and other.at[across] < window.at[across] + window.size[across]
+      and window.at[across] < other.at[across] + other.size[across] then
+    hl.dispatch(verb == "focus" and hl.dsp.focus({ direction = direction })
+      or hl.dsp.window.move({ direction = direction }))
+    return "done"
+  end
+end
+if not vertical or (verb == "move" and not window) then return "done" end
+if not back and not window then
+  -- One empty workspace at the end is enough.
+  local last = true
+  for _, workspace in ipairs(hl.get_workspaces()) do last = last and workspace.id <= here.id end
+  if last then return "done" end
+end
+local to = { workspace = back and "r-1" or "r+1" }
+hl.dispatch(verb == "focus" and hl.dsp.focus(to) or hl.dsp.window.move(to))
+return "done"
+"""
+SWITCHER_KEYS = {"left": "Left", "right": "Right", "up": "Left", "down": "Right", None: "Return"}
 DPAD = {e.BTN_DPAD_LEFT: "left", e.BTN_DPAD_RIGHT: "right", e.BTN_DPAD_UP: "up", e.BTN_DPAD_DOWN: "down"}
 # Most controllers report the D-pad as a hat axis instead of buttons.
 HAT = {(e.ABS_HAT0X, -1): "left", (e.ABS_HAT0X, 1): "right", (e.ABS_HAT0Y, -1): "up", (e.ABS_HAT0Y, 1): "down"}
 CLICKS = {e.BTN_TR: e.BTN_LEFT, e.BTN_TR2: e.BTN_RIGHT}
 RT_AXES = (e.ABS_RZ, e.ABS_GAS)  # analog RT: ABS_GAS on Xbox controllers over Bluetooth
-# Apps that read the controller themselves: niri's actions leave them alone while they have focus.
+# Apps that read the controller themselves: only the pointer works while they have focus.
 OWN_CONTROLLER = {"adamite-installer"}
 
 STICK_ON, STICK_OFF = 0.6, 0.3  # left stick: push past ON to move focus, back under OFF to re-arm
@@ -45,15 +87,32 @@ DEADZONE, SPEED = 0.15, 1600  # right stick: pointer speed in pixels per second 
 TICK = 0.01  # seconds between pointer updates, only while a stick is pushed
 
 
-def niri(action):
+def niri(verb, direction=None):
     focused = subprocess.run(["niri", "msg", "--json", "focused-window"],
                              capture_output=True, text=True, timeout=5).stdout
     try:
         app_id = (json.loads(focused) or {}).get("app_id")
     except ValueError:
         app_id = None
-    if app_id not in OWN_CONTROLLER:
-        subprocess.run(["niri", "msg", "action", action], timeout=5)
+    if app_id in OWN_CONTROLLER:
+        return
+    if verb == "keyboard":
+        subprocess.Popen(["adamite-keyboard"])
+    else:
+        subprocess.run(["niri", "msg", "action", NIRI[verb, direction]], timeout=5)
+
+
+def hyprland(verb, direction=None):
+    lua = HYPRLAND % (verb, direction, f" {' '.join(OWN_CONTROLLER)} ")
+    left = subprocess.run(["hyprctl", "repl", lua], capture_output=True, text=True, timeout=5).stdout.strip()
+    if left == "switcher" and verb in ("focus", "overview"):
+        subprocess.run(["wtype", "-k", SWITCHER_KEYS[direction]], timeout=5)
+    elif left == "overview":
+        subprocess.run(["noctalia", "msg", "window-switcher", "all"], timeout=5)
+    elif left == "keyboard":
+        subprocess.Popen(["adamite-keyboard"])
+    elif left not in ("switcher", "own", "done"):
+        print(f"Hyprland: {left}", flush=True)
 
 
 def stick_direction(x, y, current):
@@ -90,6 +149,18 @@ class Pad:
         share = (value - low) / (high - low)
         return share if code in RT_AXES else share * 2 - 1
 
+    def refresh(self):
+        """Asks where the sticks are. While the keyboard has grabbed the controller nobody says that they were
+        let go, and the pointer would never stop. Returns False if it's unplugged."""
+        try:
+            for code in self.axes.keys() & {e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY}:
+                self.axes[code] = self.axis(code, self.device.absinfo(code).value)
+        except OSError:
+            return False
+        if not stick_direction(self.axes.get(e.ABS_X, 0), self.axes.get(e.ABS_Y, 0), self.direction):
+            self.direction = None
+        return True
+
     def busy(self):
         return self.direction or pointer_speed(self.axes.get(e.ABS_RX, 0)) or \
             pointer_speed(self.axes.get(e.ABS_RY, 0))
@@ -116,6 +187,10 @@ def open_mouse():
 
 
 def main():
+    desktop = {"niri": niri, "Hyprland": hyprland}.get(os.environ.get("XDG_CURRENT_DESKTOP"))
+    # Hyprland tells systemd both while it starts this, so the first try can be too early. systemd tries again.
+    if not desktop or (desktop is hyprland and "HYPRLAND_INSTANCE_SIGNATURE" not in os.environ):
+        sys.exit("Neither niri nor Hyprland is running")
     selector = selectors.DefaultSelector()
     mouse = open_mouse()
 
@@ -167,12 +242,14 @@ def main():
                     if event.code in CLICKS:
                         click(CLICKS[event.code], event.value)
                     elif event.value == 1 and event.code in DPAD:
-                        niri(MOVE[DPAD[event.code]])
+                        desktop("move", DPAD[event.code])
                     elif event.value == 1 and event.code == e.BTN_THUMBL:
-                        niri("toggle-overview")
+                        desktop("overview")
+                    elif event.value == 1 and event.code == e.BTN_THUMBR:
+                        desktop("keyboard")
                 elif event.type == e.EV_ABS:
                     if (event.code, event.value) in HAT:
-                        niri(MOVE[HAT[event.code, event.value]])
+                        desktop("move", HAT[event.code, event.value])
                     elif event.code in pad.ranges:
                         value = pad.axis(event.code, event.value)
                         if event.code in RT_AXES:
@@ -184,14 +261,16 @@ def main():
             if direction != pad.direction:
                 pad.direction = direction
                 if direction:
-                    niri(FOCUS[direction])
+                    desktop("focus", direction)
                     pad.repeat_at = time.monotonic() + REPEAT_FIRST
 
         now = time.monotonic()
         elapsed, last_tick = min(now - last_tick, 0.05), now
         for pad in pads:
+            if pad.busy() and not pad.refresh():
+                continue
             if pad.direction and now >= pad.repeat_at:
-                niri(FOCUS[pad.direction])
+                desktop("focus", pad.direction)
                 pad.repeat_at = now + REPEAT
             if not mouse:
                 continue

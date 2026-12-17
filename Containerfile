@@ -69,8 +69,8 @@ COPY files/fedora-bootc/greetd-fallback.conf /usr/lib/systemd/system/greetd.serv
 COPY files/noctalia.service /usr/lib/systemd/user/noctalia.service
 COPY files/hypr/hyprland.lua /etc/xdg/hypr/hyprland.lua
 COPY files/niri/config.kdl /etc/niri/config.kdl
-COPY --chmod=0755 files/niri/adamite-niri-gamepad /usr/libexec/adamite-niri-gamepad
-COPY files/niri/adamite-niri-gamepad.service /usr/lib/systemd/user/adamite-niri-gamepad.service
+COPY --chmod=0755 files/gamepad/adamite-gamepad /usr/libexec/adamite-gamepad
+COPY files/gamepad/adamite-gamepad.service /usr/lib/systemd/user/adamite-gamepad.service
 COPY files/noctalia/config.toml /usr/share/adamite/noctalia/config.toml
 COPY files/noctalia/palettes/ /usr/share/adamite/noctalia/palettes/
 COPY files/noctalia/plugins/ /usr/share/adamite/noctalia-plugins/
@@ -78,14 +78,14 @@ COPY files/noctalia/adamite-noctalia.conf /usr/share/user-tmpfiles.d/adamite-noc
 RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
     --mount=type=bind,source=keys,target=/run/adamite-keys \
     bash /tmp/image-packages.sh install sessions && \
-    systemctl --global enable noctalia.service adamite-niri-gamepad.service && \
+    systemctl --global enable noctalia.service adamite-gamepad.service && \
     f=/usr/share/xdg-desktop-portal/niri-portals.conf && \
     ! grep -q FileChooser "$f" && \
     sed -i '/^default=/a org.freedesktop.impl.portal.FileChooser=gtk;' "$f" && \
     test "$(grep -c '^org.freedesktop.impl.portal.FileChooser=gtk;$' "$f")" = 1
 
 # Fedora's Steam device rules, as Anatase has: they give the logged-in session /dev/uinput, for the
-# controller's stick mouse in niri, and access to Steam's own controllers.
+# controller's stick mouse in niri and Hyprland, and access to Steam's own controllers.
 RUN dnf -y install --setopt=install_weak_deps=False steam-devices
 
 # Gaming Mode, a login screen session like Anatase's Gamemode: Steam's console interface in
@@ -139,10 +139,11 @@ RUN mkdir -p /etc/gtk-3.0 && test ! -e /etc/gtk-3.0/settings.ini && \
     glib-compile-schemas --strict /usr/share/glib-2.0/schemas && \
     test "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.interface color-scheme)" = "'prefer-dark'"
 
-# Noctalia already locks the screen, handles idling and draws the wallpaper.
+# Noctalia already locks the screen and draws the wallpaper. swayidle stays: the greeter needs it to turn the
+# screen off, so removing it would remove the greeter too.
 RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
     bash /tmp/image-packages.sh install wayland-tools && \
-    dnf -y remove swaylock swayidle swaybg && \
+    dnf -y remove swaylock swaybg && \
     rm /usr/share/dbus-1/services/fr.emersion.mako.service \
        /usr/share/dbus-1/services/org.knopwob.dunst.service
 
