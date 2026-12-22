@@ -14,7 +14,7 @@ RUN sed -i -e 's/^NAME=.*/NAME="Adamite"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Ad
 # enrolled. Mounted straight from the image, not a build stage: podman's cleanup of a stage in a
 # --squash build sometimes fails with "identifier is not an image". Installing the kernel also
 # builds its initramfs. An image may only hold one kernel, and nothing in /boot.
-RUN --mount=type=bind,from=ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-7.3.8-ogc1.1.fc45.x86_64@sha256:65fa833239b2f23dd69724c55870b10925e5f2c42a85c9d70aabbb88a19706a8,source=/kernel-rpms,target=/tmp/kernel \
+RUN --mount=type=bind,from=ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-7.3.9-ogc2.1.fc45.x86_64@sha256:04914471551eea2cc764a3a872af5433822055e51c41ac752ccc7f6f30ae0dd9,source=/kernel-rpms,target=/tmp/kernel \
     rpm --erase --nodeps kernel kernel-core kernel-modules kernel-modules-core && \
     rm -rf /usr/lib/modules/* && \
     dnf -y install --setopt=install_weak_deps=False /tmp/kernel/kernel-{,core-,modules-}[0-9]*.rpm && \
@@ -37,7 +37,7 @@ RUN dnf -y install --setopt=install_weak_deps=False \
 # bring their own copy. The driver's SELinux policy isn't in that image, so it comes from the
 # driver's packager, negativo17, checked against its pinned key
 # (0C5D 0F47 0484 AE2F C40A 9B65 97F3 0089 93E8 909B).
-RUN --mount=type=bind,from=ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-7.3.8-ogc1.1.fc45.x86_64@sha256:65fa833239b2f23dd69724c55870b10925e5f2c42a85c9d70aabbb88a19706a8,source=/rpms,target=/tmp/nvidia \
+RUN --mount=type=bind,from=ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-7.3.9-ogc2.1.fc45.x86_64@sha256:04914471551eea2cc764a3a872af5433822055e51c41ac752ccc7f6f30ae0dd9,source=/rpms,target=/tmp/nvidia \
     --mount=type=bind,source=keys,target=/run/adamite-keys \
     kernel=$(ls /usr/lib/modules) && \
     dnf -y install --setopt=install_weak_deps=False \
