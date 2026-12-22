@@ -39,9 +39,15 @@ jobs:
       - name: Log in to GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LUTVZN_GHCR_TOKEN: ${{ secrets.LUTVZN_GHCR_TOKEN }}
         run: |
           authfile="$RUNNER_TEMP/adamite-auth.json"
           echo "$GHCR_TOKEN" | skopeo login --authfile "$authfile" ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # The old package belongs to a user, which the organization's own token can't write to.
+          if [[ $GITHUB_REPOSITORY_OWNER == AdamiteLinux ]]; then
+            : "${LUTVZN_GHCR_TOKEN:?set this repository secret to a token with write:packages}"
+            echo "$LUTVZN_GHCR_TOKEN" | skopeo login --authfile "$authfile" ghcr.io/lutvzn -u lutvzn --password-stdin
+          fi
           {
             echo "REGISTRY_AUTH_FILE=$authfile"
             echo "CANDIDATE_OUTPUT=$RUNNER_TEMP/adamite-candidate"
