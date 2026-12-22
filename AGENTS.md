@@ -4,16 +4,29 @@ Guidance for AI coding agents (and humans) working on **Adamite**.
 
 ## What Adamite is
 
-Adamite is a custom Linux image built on top of [Anatase](https://anatase.org).
-It is a fork of the upstream Anatase image template
-(`github.com/anatase-org/template`): a bootable container image (bootc) built
-from a `Containerfile`, starting `FROM` an Anatase image:
+Adamite is a bootable container image (bootc) built from a `Containerfile`.
+It began as a fork of the [Anatase](https://anatase.org) image template
+(`github.com/anatase-org/template`). Since 2026-12-15 (2b83c9e) it starts
+`FROM` Fedora's `fedora-bootc`, with niri and Noctalia and no KDE. Anatase-based
+systems can't `bootc switch` to it; it installs fresh from the ISO.
 
-- `i.anatase.org/anatase:stable`: full Anatase (KDE). Use this to extend Anatase.
-- `i.anatase.org/base:stable`: Anatase without a desktop. Use this to bring a different DE/WM.
+The `examples/` Containerfiles still start `FROM` Anatase (`i.anatase.org/...`).
 
-Anatase itself tracks the latest Fedora, so anything that works in a Fedora
-container generally works here.
+## Artwork and copyright
+
+The published image must contain no Anatase artwork. Anatase's logos are under
+a [restrictive license](https://github.com/anatase-org/anatase/blob/master/cards/base/identity/COPYING).
+
+- All artwork Adamite ships is its own: the bipyramid in `logo/`, `res/branding/`
+  and `files/branding/`. Some files keep Anatase's file names only so they
+  replace Anatase's files in the KDE examples; their content is Adamite's.
+- Never copy artwork, wallpapers or logos from Anatase, or from any image or repo
+  whose license doesn't allow redistribution. Fedora's packaged backgrounds are fine.
+- Never publish an image built `FROM` Anatase (including the examples) to GHCR:
+  it would carry Anatase's artwork in its base layers.
+- On 2026-12-21 every `ghcr.io/lutvzn/adamite` version built on Anatase was
+  deleted (18 images from 2026-11-26 to 2026-12-15, plus their signatures). Those
+  images can be recognized by the inherited `org.opencontainers.image.title: Anatase` label.
 
 ## Repository layout
 
@@ -51,9 +64,9 @@ Every change should serve these three goals, in this order of priority when they
 
 ## Upstream compatibility (important)
 
-Adamite must stay a **drop-in compatible** Anatase derivative. Users should be
-able to `bootc switch` between Anatase and Adamite (and between the examples) without reinstalling,
-and it should stay easy to merge upstream template changes.
+The main image is no longer `bootc switch`-compatible with Anatase (see above).
+The rules below still apply to the `examples/`, and keep upstream template
+changes easy to merge.
 
 **Do not change these without explicitly warning the user first:**
 
