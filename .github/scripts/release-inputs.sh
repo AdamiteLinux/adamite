@@ -9,7 +9,10 @@ version=$(jq -er '.Labels["org.opencontainers.image.version"] | strings | select
 digest=$(jq -er '.Digest | strings | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$metadata")
 repository=$(jq -er '.Name | strings | select(length > 0)' <<< "$metadata")
 pinned_base="$repository@$digest"
-image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE_NAME}:latest"
+owner=${GITHUB_REPOSITORY_OWNER,,}
+# Installed systems update from ghcr.io/lutvzn, so the org keeps publishing there. Forks use their own.
+[[ $owner != adamitelinux ]] || owner=lutvzn
+image="ghcr.io/$owner/${IMAGE_NAME}:latest"
 
 # An unpublished tag is normal on the first run. Don't swallow network errors.
 inspect_error=$(mktemp)
