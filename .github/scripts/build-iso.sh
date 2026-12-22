@@ -32,6 +32,7 @@ if ! sha256sum -c --status <<<"$fedora_sha256  $fedora_iso" 2>/dev/null; then
 fi
 
 ln -- "$fedora_iso" "$work/fedora.iso"
+cp -- "$repo/keys/ublue.der" "$work/ublue.der"
 
 # The live system is the image, packed into a squashfs, with its kernel and an initramfs that starts it
 # from the ISO (files/fedora-bootc/live/Containerfile). Its files carry the container's SELinux label here,
@@ -112,12 +113,19 @@ for path in sys.argv[1:]:
     label = re.search(r"^search .* -l '([^']+)'$", menu, re.M)[1]
 
     def live(title, extra=""):
-        return (f"menuentry '{title}' --class fedora --class gnu-linux --class gnu --class os {{\n"
-                f"\tlinux /adamite-live/vmlinuz root=live:CDLABEL={label} rd.live.image rd.live.dir=adamite-live "
+        start = (f"linux /adamite-live/vmlinuz root=live:CDLABEL={label} rd.live.image rd.live.dir=adamite-live "
                 f"rd.live.squashimg=squashfs.img rd.live.overlay.overlayfs=1 {kargs} "
                 # There's no bootloader to update in a live system, and bootupd's service fails looking for one.
-                f"systemd.mask=bootloader-update.service{extra}\n"
-                f"\tinitrd /adamite-live/initrd.img\n}}\n")
+                f"systemd.mask=bootloader-update.service{extra}")
+        boot = f"\t{start}\n\tinitrd /adamite-live/initrd.img\n"
+        if path == "uefi.cfg":
+            # With Secure Boot on, GRUB only loads the kernel once its key is enrolled. Until then, open
+            # MokManager, Fedora's signed tool for that.
+            boot = (f"\tif {start}; then\n\t\tinitrd /adamite-live/initrd.img\n\telse\n"
+                    "\t\techo 'Secure Boot does not trust Adamite yet. In the next screen, choose Enroll key from disk,'\n"
+                    "\t\techo 'open ADAMITE, pick ublue.der, confirm and reboot. You only do this once.'\n"
+                    "\t\tsleep 10\n\t\tchainloader /EFI/BOOT/mmx64.efi\n\tfi\n")
+        return f"menuentry '{title}' --class fedora --class gnu-linux --class gnu --class os {{\n{boot}}}\n"
 
     first = re.search(r"^(menuentry|submenu) ", menu, re.M)
     if not first:
@@ -130,11 +138,15 @@ for path in sys.argv[1:]:
 PY
 ! grep -q pxeboot uefi.cfg bios.cfg
 mcopy -o -i boot/gpt_part2_efi.img uefi.cfg ::/EFI/BOOT/grub.cfg
+# MokManager reads the key from the EFI partition: firmware can't read the rest of the ISO.
+mcopy -o -i boot/gpt_part2_efi.img ublue.der ::/ublue.der
+mlabel -i boot/gpt_part2_efi.img ::ADAMITE
 # The squashfs can pass 4 GiB, ISO 9660's limit for a file below level 3.
 xorriso -indev fedora.iso -outdev adamite.iso -compliance iso_9660_level=3 -boot_image any replay \
     -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B boot/gpt_part2_efi.img \
     -update uefi.cfg /EFI/BOOT/grub.cfg -update bios.cfg /boot/grub2/grub.cfg \
     -rm /images/install.img -- -rm_r /images/pxeboot -- \
+    -map ublue.der /ublue.der \
     -map live/image-config.json /adamite-live/image-config.json \
     -map live/vmlinuz /adamite-live/vmlinuz -map live/initrd.img /adamite-live/initrd.img \
     -map live/squashfs.img /adamite-live/squashfs.img

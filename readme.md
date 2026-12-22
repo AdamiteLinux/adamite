@@ -19,7 +19,7 @@ By default the installer downloads the newest Adamite from GitHub (`ghcr.io/lutv
 
 On devices with a TPM 2.0 chip, the installer encrypts Adamite by default (untick **Encrypt Adamite** on the last page to skip it). The TPM unlocks the disk when the device starts, and the last page shows a recovery key: write it down. Adamite asks for it when the TPM can't unlock the disk, for example after a firmware update or a Secure Boot change.
 
-Secure Boot must be off, or Universal Blue's key enrolled, because the kernel is signed with Universal Blue's key.
+The kernel is signed with Universal Blue's key, which PCs don't trust by default. With Secure Boot on, the USB stick opens a blue key screen (MokManager) the first time: choose **Enroll key from disk**, open `ADAMITE`, pick `ublue.der`, confirm, reboot, and boot the stick again. You need a keyboard for this, or you can turn Secure Boot off instead.
 
 ### Updating
 
