@@ -78,3 +78,7 @@ jobs:
           for file in adamite.iso adamite.iso.sha256 adamite.torrent; do
             aws s3 cp --no-progress "/mnt/adamite-iso/$file" "s3://adamite-iso/$file"
           done
+          # Each release overwrites those three; remove any ISO or torrent left under another name.
+          aws s3 rm s3://adamite-iso/ --recursive --exclude '*' \
+            --include '*.iso' --include '*.iso.sha256' --include '*.torrent' \
+            --exclude adamite.iso --exclude adamite.iso.sha256 --exclude adamite.torrent
