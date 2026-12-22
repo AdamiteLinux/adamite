@@ -22,13 +22,13 @@ RUN --mount=type=bind,from=ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-7.3.9-ogc2
     test -s /usr/lib/modules/*/initramfs.img
 
 # What a laptop needs on top of fedora-bootc: graphics, sound, Wi-Fi, Bluetooth, a firewall,
-# heat management, Flatpak, fonts and fastfetch. The firmware list covers Intel laptops; fedora-bootc
+# heat and power management (tlp-pd lets Noctalia switch power profiles), Flatpak, fonts and fastfetch. The firmware list covers Intel laptops; fedora-bootc
 # already has the GPU firmware.
 RUN dnf -y install --setopt=install_weak_deps=False \
         mesa-dri-drivers mesa-vulkan-drivers mesa-va-drivers libva-intel-media-driver \
         pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit alsa-ucm alsa-sof-firmware \
         NetworkManager-wifi wireless-regdb iwlwifi-mld-firmware iwlwifi-mvm-firmware \
-        bluez iwlbluetooth-firmware firewalld thermald upower zram-generator-defaults \
+        bluez iwlbluetooth-firmware firewalld thermald upower tlp tlp-pd zram-generator-defaults \
         flatpak xdg-utils xdg-user-dirs xdg-desktop-portal-gtk \
         glibc-langpack-en google-noto-sans-vf-fonts google-noto-sans-mono-vf-fonts \
         default-fonts-cjk-sans default-fonts-other-sans zsh fastfetch

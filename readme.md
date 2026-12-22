@@ -244,6 +244,10 @@ Controllers can be plugged in or paired at any time. The controller still works 
 
 `adamite-gamepad.service` does this. It only starts with niri and Hyprland, uses the Fedora packages python3-evdev and python3-pyudev, and only reads controllers that your login session already has access to. For the pointer it creates a virtual mouse through `/dev/uinput`, which Steam's device rules (Fedora's `steam-devices`, in both images) let your session use; without that access, everything but the pointer still works. While a window that reads the controller itself has focus (for now Adamite's installer), it leaves the controller to that window. To turn it off: `systemctl --user disable adamite-gamepad.service`.
 
+## Power profiles
+
+[TLP](https://linrunner.de/tlp/) saves battery power, and its `tlp-pd` service lets Noctalia switch between power saver, balanced and performance: from the profile button next to the battery in the bar, or in the control center. TLP also picks a profile by itself when you plug or unplug the charger. Its settings go in `/etc/tlp.d/`. If you already have a Noctalia config, add the `power_profile` widget to your bar in Noctalia's settings.
+
 ## Gaming Mode
 
 **Gaming Mode** at the login screen is Steam's console interface in [Gamescope](https://github.com/ValveSoftware/gamescope), like SteamOS and Anatase's Gamemode. The first time, it offers to install Steam from Flathub (`com.valvesoftware.Steam`, about 1 GB); press A, tap or press Enter to install, or B to go back to the login screen. Steam's **Switch to Desktop** ends the session and brings back the login screen, where you pick niri again. The login screen remembers Gaming Mode as your last session.

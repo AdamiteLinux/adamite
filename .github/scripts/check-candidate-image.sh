@@ -66,6 +66,8 @@ test -x /usr/libexec/steamos-manager
 test -x /usr/libexec/vpower
 test -s /usr/share/steamos-manager/devices/rog-ally-series.toml
 test "$(systemctl is-enabled hhd.service)" = enabled
+test "$(systemctl is-enabled tlp.service)" = enabled
+test "$(systemctl is-enabled tlp-pd.service)" = enabled
 grep -qx "Environment=HHD_ADJ_DISABLE=1" /usr/lib/systemd/system/hhd.service.d/adamite.conf
 udevadm verify /usr/lib/udev/rules.d/70-adamite-backlight.rules
 

@@ -23,6 +23,8 @@ radius_top_right = 0
 radius_bottom_left = 0
 radius_bottom_right = 0
 concave_edge_corners = false
+# Noctalia's usual right side, plus the power profile next to the battery.
+end = ["media", "tray", "notifications", "clipboard", "network", "bluetooth", "volume", "brightness", "power_profile", "battery", "control-center", "session"]
 thickness = 36
 background_opacity = 0.95
 border_width = 0.0

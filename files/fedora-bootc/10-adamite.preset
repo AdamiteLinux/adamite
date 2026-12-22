@@ -7,6 +7,8 @@ enable greetd.service
 enable firewalld.service
 enable bluetooth.service
 enable thermald.service
+enable tlp.service
+enable tlp-pd.service
 enable nix-daemon.socket
 enable netbird.service
 enable brew-proxy-setup.service
