@@ -1,6 +1,7 @@
 name: Build ISO
 
-# Manual only. A green run replaces the public download at https://iso.adamite.org/adamite.iso.
+# Manual only. A green run replaces the public download at https://iso.adamite.org/adamite.iso
+# and its torrent.
 # The image is built here, so the ISO gets the newest adamite-installer from pkgs.adamite.org.
 on:
   workflow_dispatch:
@@ -30,6 +31,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # Fail in seconds, not after the build, if the keys can't write to the bucket.
+      - name: Check the R2 keys
+        env: &r2
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          AWS_DEFAULT_REGION: auto
+          # R2 doesn't accept the CLI's default checksums.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          aws s3api put-object --bucket adamite-iso --key write-test >/dev/null
+          aws s3api delete-object --bucket adamite-iso --key write-test
+
       # The hosted runner may only leave 14 GiB free, too little for the image's layers.
       - name: Free disk space
         run: |
@@ -47,17 +62,19 @@ jobs:
           sudo bash .github/scripts/build-iso.sh "$IMAGE" /mnt/adamite-iso/adamite.iso
           df -h / /mnt
 
+      # For people who'd rather use BitTorrent; R2 seeds it over HTTP.
+      - name: Make the torrent
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y python3-libtorrent
+          cd /mnt/adamite-iso
+          sudo /usr/bin/python3 "$GITHUB_WORKSPACE/.github/scripts/make-torrent.py" \
+            adamite.iso https://iso.adamite.org/adamite.iso adamite.torrent
+
       # Too big for a GitHub release (2 GiB per file), so it goes to Cloudflare R2.
       - name: Publish the ISO
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_ENDPOINT_URL: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
-          AWS_DEFAULT_REGION: auto
-          # R2 doesn't accept the CLI's default checksums.
-          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
-          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        env: *r2
         run: |
-          for file in adamite.iso adamite.iso.sha256; do
+          for file in adamite.iso adamite.iso.sha256 adamite.torrent; do
             aws s3 cp --no-progress "/mnt/adamite-iso/$file" "s3://adamite-iso/$file"
           done
