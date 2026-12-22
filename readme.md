@@ -13,7 +13,7 @@ See [desktop sessions](#noctalia-hyprland-niri-sway-and-labwc), [game controller
 
 ## Installing
 
-Adamite installs onto a whole disk and erases it. Download the ISO from the latest run of **Actions → Build Experimental ISO** (the `adamite-experimental-iso` artifact; it needs a GitHub login and expires after 7 days), write it to a USB stick, and boot it. It starts a live niri session with the controller controls, and Adamite's installer opens in it.
+Adamite installs onto a whole disk and erases it. Download the [latest ISO](https://iso.adamite.org/adamite.iso) ([SHA-256](https://iso.adamite.org/adamite.iso.sha256)), write it to a USB stick, and boot it. It starts a live niri session with the controller controls, and Adamite's installer opens in it.
 
 By default the installer downloads the newest Adamite from GitHub (`ghcr.io/lutvzn/adamite:latest`), so the device needs the internet while it installs. On the last page you can tick **Install from this USB stick** instead, which works offline: it copies the live system you're running, which is the Adamite image the ISO was built from. That way is experimental and needs about 4 GB of free memory, and the first update afterwards downloads the whole image once. The installer can erase a whole disk, or install next to Windows or another Linux, such as Ubuntu, Arch, Fedora, Bazzite, openSUSE or NixOS, by making it smaller with a slider: back up first. For Windows, turn off BitLocker and shut it down fully (hold Shift while choosing Shut down). A system on an encrypted partition, like Anatase, shows up once you unlock it with its passphrase. A menu then lets you pick the other system or Adamite when the device starts. Next to Fedora, Bazzite or Anatase, Adamite gets an EFI partition of its own.
 

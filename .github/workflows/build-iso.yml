@@ -1,0 +1,63 @@
+name: Build ISO
+
+# Manual only. A green run replaces the public download at https://iso.adamite.org/adamite.iso.
+# The image is built here, so the ISO gets the newest adamite-installer from pkgs.adamite.org.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  iso:
+    # Publish from the default branch only.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90 # The live system takes about as long again as the rest
+    permissions:
+      contents: read
+    env:
+      IMAGE: localhost/adamite
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      # The hosted runner may only leave 14 GiB free, too little for the image's layers.
+      - name: Free disk space
+        run: |
+          sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet
+          df -h / /mnt
+
+      - name: Build the image
+        run: sudo podman build --file Containerfile --tag "$IMAGE" .
+
+      - name: Check the image
+        run: sudo podman run --rm --network=none "$IMAGE" bootc container lint
+
+      - name: Build the ISO
+        run: |
+          sudo bash .github/scripts/build-iso.sh "$IMAGE" /mnt/adamite-iso/adamite.iso
+          df -h / /mnt
+
+      # Too big for a GitHub release (2 GiB per file), so it goes to Cloudflare R2.
+      - name: Publish the ISO
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          AWS_DEFAULT_REGION: auto
+          # R2 doesn't accept the CLI's default checksums.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          for file in adamite.iso adamite.iso.sha256; do
+            aws s3 cp --no-progress "/mnt/adamite-iso/$file" "s3://adamite-iso/$file"
+          done
