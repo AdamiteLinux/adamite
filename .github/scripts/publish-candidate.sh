@@ -22,7 +22,7 @@ key_release=image-signing-key
 mkdir "$tmp/registries.d"
 {
     printf 'docker:\n  %s:\n    use-sigstore-attachments: true\n' "$repo"
-    if [[ $repo == ghcr.io/lutvzn/adamite ]]; then
+    if [[ $repo == ghcr.io/adamitelinux/adamite ]]; then
         printf '  %s:\n    use-sigstore-attachments: true\n' "$mirror"
     fi
 } > "$tmp/registries.d/adamite.yaml"
@@ -77,6 +77,6 @@ verified_copy "$repo@$digest" "$IMAGE"
 
 # The vanity registry is a read-only front. Try the same cryptographic check
 # through it; a proxy outage must not block security updates via GHCR.
-if [[ $repo == ghcr.io/lutvzn/adamite ]] && ! verified_copy "$mirror@$digest" "$candidate"; then
+if [[ $repo == ghcr.io/adamitelinux/adamite ]] && ! verified_copy "$mirror@$digest" "$candidate"; then
     echo '::warning::Signature verification through i.adamite.org failed; use GHCR for verified installs.'
 fi

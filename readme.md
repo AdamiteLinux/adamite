@@ -15,7 +15,7 @@ See [desktop sessions](#noctalia-hyprland-niri-sway-and-labwc), [game controller
 
 Adamite installs onto a whole disk and erases it. Download the [latest ISO](https://iso.adamite.org/adamite.iso) ([torrent](https://iso.adamite.org/adamite.torrent), [SHA-256](https://iso.adamite.org/adamite.iso.sha256)), write it to a USB stick, and boot it. It starts a live niri session with the controller controls, and Adamite's installer opens in it.
 
-By default the installer downloads the newest Adamite from GitHub (`ghcr.io/lutvzn/adamite:latest`), so the device needs the internet while it installs. On the last page you can tick **Install from this USB stick** instead, which works offline: it copies the live system you're running, which is the Adamite image the ISO was built from. That way is experimental and needs about 4 GB of free memory, and the first update afterwards downloads the whole image once. The installer can erase a whole disk, or install next to Windows or another Linux, such as Ubuntu, Arch, Fedora, Bazzite, openSUSE or NixOS, by making it smaller with a slider: back up first. For Windows, turn off BitLocker and shut it down fully (hold Shift while choosing Shut down). A system on an encrypted partition, like Anatase, shows up once you unlock it with its passphrase. A menu then lets you pick the other system or Adamite when the device starts. Next to Fedora, Bazzite or Anatase, Adamite gets an EFI partition of its own.
+By default the installer downloads the newest Adamite from GitHub (`ghcr.io/adamitelinux/adamite:latest`), so the device needs the internet while it installs. On the last page you can tick **Install from this USB stick** instead, which works offline: it copies the live system you're running, which is the Adamite image the ISO was built from. That way is experimental and needs about 4 GB of free memory, and the first update afterwards downloads the whole image once. The installer can erase a whole disk, or install next to Windows or another Linux, such as Ubuntu, Arch, Fedora, Bazzite, openSUSE or NixOS, by making it smaller with a slider: back up first. For Windows, turn off BitLocker and shut it down fully (hold Shift while choosing Shut down). A system on an encrypted partition, like Anatase, shows up once you unlock it with its passphrase. A menu then lets you pick the other system or Adamite when the device starts. Next to Fedora, Bazzite or Anatase, Adamite gets an EFI partition of its own.
 
 On devices with a TPM 2.0 chip, the installer encrypts Adamite by default (untick **Encrypt Adamite** on the last page to skip it). The TPM unlocks the disk when the device starts, and the last page shows a recovery key: write it down. Adamite asks for it when the TPM can't unlock the disk, for example after a firmware update or a Secure Boot change.
 
@@ -29,7 +29,7 @@ sudo bootc upgrade
 
 The image is split into layers by package, so an update downloads only the packages that changed. The first update after this split came in downloads the whole image once.
 
-If you installed before Adamite was published to GHCR, point the system at it once: `sudo bootc switch ghcr.io/lutvzn/adamite:latest`. To require an Adamite signature on updates, follow [Verified installation](#verified-installation). `i.adamite.org/adamite` is a read-only front for the same image; use GHCR for verified installation.
+If you installed before Adamite was published to GHCR, point the system at it once: `sudo bootc switch ghcr.io/adamitelinux/adamite:latest`. To require an Adamite signature on updates, follow [Verified installation](#verified-installation). `i.adamite.org/adamite` is a read-only front for the same image; use GHCR for verified installation.
 
 ### Go back
 
@@ -37,10 +37,10 @@ To boot the previous deployment, run `sudo bootc rollback` and restart.
 
 ### Verified installation
 
-The [image signing release](https://github.com/lutvzn/adamite/releases/tag/image-signing-key) publishes the public key. Download it from the official Adamite GitHub project, not from the registry you're verifying, and install it as `/etc/containers/adamite-image.pub`:
+The [image signing release](https://github.com/AdamiteLinux/adamite/releases/tag/image-signing-key) publishes the public key. Download it from the official Adamite GitHub project, not from the registry you're verifying, and install it as `/etc/containers/adamite-image.pub`:
 
 ```bash
-curl -fLO https://github.com/lutvzn/adamite/releases/download/image-signing-key/adamite-image.pub
+curl -fLO https://github.com/AdamiteLinux/adamite/releases/download/image-signing-key/adamite-image.pub
 sudo install -m 0644 adamite-image.pub /etc/containers/adamite-image.pub
 ```
 
@@ -48,20 +48,20 @@ In `/etc/containers/registries.d/adamite.yaml`, enable signature discovery for G
 
 ```yaml
 docker:
-  ghcr.io/lutvzn/adamite:
+  ghcr.io/adamitelinux/adamite:
     use-sigstore-attachments: true
 ```
 
-Back up `/etc/containers/policy.json`. Add this entry under `transports.docker` in that file, retaining the existing rules for other images. If an existing `ghcr.io/lutvzn/adamite:latest` rule overrides it, replace that rule with the same requirement:
+Back up `/etc/containers/policy.json`. Add this entry under `transports.docker` in that file, retaining the existing rules for other images. If an existing `ghcr.io/adamitelinux/adamite:latest` rule overrides it, replace that rule with the same requirement:
 
 ```json
-"ghcr.io/lutvzn/adamite": [
+"ghcr.io/adamitelinux/adamite": [
   {
     "type": "sigstoreSigned",
     "keyPath": "/etc/containers/adamite-image.pub",
     "signedIdentity": {
       "type": "exactReference",
-      "dockerReference": "ghcr.io/lutvzn/adamite:latest"
+      "dockerReference": "ghcr.io/adamitelinux/adamite:latest"
     }
   }
 ]
@@ -70,7 +70,7 @@ Back up `/etc/containers/policy.json`. Add this entry under `transports.docker` 
 If root has its own `~/.config/containers/policy.json` or `registries.d`, apply the settings there too: those paths can override the system paths. For `--enforce-container-sigpolicy`, bootc also requires a nonpermissive top-level `default`. If yours is `[{"type":"insecureAcceptAnything"}]`, set it to `[{"type":"reject"}]` and add trust rules for any other images you use before changing it. This affects other container pulls on the host, not just Adamite.
 
 ```bash
-sudo bootc switch --enforce-container-sigpolicy ghcr.io/lutvzn/adamite:latest
+sudo bootc switch --enforce-container-sigpolicy ghcr.io/adamitelinux/adamite:latest
 ```
 
 Restart. This deployment records the signature policy for future pulls; rerun the signed switch if you were already tracking the same image without it. If verification fails, check the key, repository and effective policy rather than bypassing it. To switch to another image under a restrictive policy, make sure that image has a matching trust rule first.
@@ -78,7 +78,7 @@ Restart. This deployment records the signature policy for future pulls; rerun th
 ## Using the template
 To customize Adamite, clone this repository:
 ```bash
-git clone https://github.com/lutvzn/adamite.git
+git clone https://github.com/AdamiteLinux/adamite.git
 cd adamite
 ```
 
@@ -174,10 +174,10 @@ Adamite also ships:
 
 - [foot](https://codeberg.org/dnkl/foot), a lightweight Wayland terminal, from the Fedora repos. The Foot menu entry and Adamite's terminal shortcuts start one shared Foot server on first use per Wayland display, not at login. foot's separate "Foot Client" and "Foot Server" entries are hidden, so menus and search only show Foot. Use `adamite-foot` in your own shortcuts to opt in, or run `foot` for a standalone window. If the shared server crashes, all of its windows close. Plasma's default terminal is still Konsole.
 - [Brave Origin](https://brave.com/origin/linux/), from Brave's RPM repo, checked against Brave's release keys in [`keys/`](./keys/). It updates with the image, not through `dnf`. It always uses KWallet, so saved passwords and logins carry over between Plasma and the Noctalia sessions.
-- `ffmpeg` and `ffprobe` with H.264 and H.265 encoding (x264, x265), AV1, VP9 and Opus, and VA-API, NVENC and Vulkan hardware acceleration. Fedora's own build leaves out H.264 and H.265, so this one comes from [lutvzn/adamite-pkgs](https://github.com/lutvzn/adamite-pkgs), checked against its key in [`keys/`](./keys/). Its libraries are a private copy that only those two programs use, so Anatase's own ffmpeg libraries are unchanged.
+- `ffmpeg` and `ffprobe` with H.264 and H.265 encoding (x264, x265), AV1, VP9 and Opus, and VA-API, NVENC and Vulkan hardware acceleration. Fedora's own build leaves out H.264 and H.265, so this one comes from [AdamiteLinux/adamite-pkgs](https://github.com/AdamiteLinux/adamite-pkgs), checked against its key in [`keys/`](./keys/). Its libraries are a private copy that only those two programs use, so Anatase's own ffmpeg libraries are unchanged.
 - [Hex](https://anoma.ly/hex/), local voice dictation (hold a shortcut, speak, and it types). It isn't in Fedora and its RPM is unsigned, so the image installs a pinned GitHub release checked by sha256; it updates with the image when that pin is bumped. Nothing runs until you open Hex. It downloads a speech model on first run and works offline after that.
 - Two fonts that aren't in Fedora, downloaded from pinned upstream releases and checked by sha256: [Noto Color Emoji](https://github.com/googlefonts/noto-emoji) in its bitmap version, and [JetBrains Mono Nerd Font](https://www.nerdfonts.com/) (the `JetBrainsMono Nerd Font Mono` family, in regular, bold, italic and bold italic). The bitmap emoji font also works in foot, which can't draw Fedora's vector one. Both share the name "Noto Color Emoji", so a rule in `/etc/fonts/conf.d/50-adamite-bitmap-emoji.conf` hides Fedora's, and every app uses the bitmap one. If you go back to Anatase, you get Fedora's again.
-- The `adamite` command, from [lutvzn/adamite-toolkit](https://github.com/lutvzn/adamite-toolkit) through adamite-pkgs. `adamite install bazaar` installs the [Bazaar](https://github.com/kolunmi/Bazaar) app store from Flathub for every user, or updates it. The **Install Bazaar** entry in the app launcher runs it in a terminal, so it works with a controller. Flathub is already set up, but no Flatpak is installed until you ask.
+- The `adamite` command, from [AdamiteLinux/adamite-toolkit](https://github.com/AdamiteLinux/adamite-toolkit) through adamite-pkgs. `adamite install bazaar` installs the [Bazaar](https://github.com/kolunmi/Bazaar) app store from Flathub for every user, or updates it. The **Install Bazaar** entry in the app launcher runs it in a terminal, so it works with a controller. Flathub is already set up, but no Flatpak is installed until you ask.
 - [NetBird](https://netbird.io/), a WireGuard mesh VPN client, from NetBird's RPM repo, checked against its key in [`keys/`](./keys/). `netbird.service` is enabled, so you only need to run `netbird up` to join your network. Settings such as a self-hosted management URL go in `/etc/sysconfig/netbird`. The GTK tray app (`netbird-ui`) is not included.
 
 ## Noctalia, Hyprland, niri, Sway and labwc
@@ -187,7 +187,7 @@ Adamite adds four sessions next to Plasma in the login screen: Hyprland, niri, S
 KDE apps such as Dolphin use Adamite Dark by default in all four login sessions. If you've saved a different KDE colour scheme or set `QT_QPA_PLATFORMTHEME` yourself (for example, to `qt6ct`), your choice still wins.
 
 - Noctalia, niri, xwayland-satellite, Sway, labwc and xdg-desktop-portal-wlr (screen sharing and screenshots under Sway and labwc) come from the Fedora repos. So does xdg-desktop-portal-gnome, which niri uses to share whole screens or single windows (about 14 MB with its dependencies). File dialogs in niri still use the GTK portal, so it doesn't need Nautilus. It depends on oo7, whose Secret Service stays disabled: KWallet remains the only secret store in every session. Sway and labwc reuse the wlroots library that's already in the image, so together they add about 2 MB.
-- Hyprland, its libraries, xdg-desktop-portal-hyprland (screen sharing and screenshots under Hyprland) and hyprland-guiutils (its dialogs and run prompt) come from [lutvzn/adamite-pkgs](https://github.com/lutvzn/adamite-pkgs), which builds them from pinned upstream sources and publishes signed RPMs at `pkgs.adamite.org`. That build still leaves out Hyprland's 48 MB of default wallpapers.
+- Hyprland, its libraries, xdg-desktop-portal-hyprland (screen sharing and screenshots under Hyprland) and hyprland-guiutils (its dialogs and run prompt) come from [AdamiteLinux/adamite-pkgs](https://github.com/AdamiteLinux/adamite-pkgs), which builds them from pinned upstream sources and publishes signed RPMs at `pkgs.adamite.org`. That build still leaves out Hyprland's 48 MB of default wallpapers.
 - `hyprpm` (Hyprland plugins) comes from the same signed repo. The image has no compiler: plugins build as your user in a [Space](https://github.com/anatase-org/spaces) named `fedora`, and `hyprpm` loads the result. Set it up once:
   1. Run `mkdir -p ~/HyprpmBuilds`, then `spaces create fedora --no-enable`. Pick the Fedora release Adamite uses (currently 45) and share `HyprpmBuilds`. If you already have that Space, share the folder with `spaces configure fedora`.
   2. Install the plugin headers and compiler in the Space: `spaces enter --root fedora -- sh -c 'curl -fo /etc/yum.repos.d/lutvzn-packages.repo https://pkgs.adamite.org/lutvzn-packages.repo && dnf install adamite-hyprland-plugin-sdk'`.
@@ -238,7 +238,7 @@ In niri and Hyprland you can get around with a game controller:
 | Right stick | Move the mouse pointer |
 | RB / RT | Left / right click |
 
-The **touch keyboard** is the one from the login screen and the installer. Without a controller, open it with **Touch Keyboard** in the app launcher, and close it with the small key after the L. With one, the keys show which buttons press them, and B closes it. While it's open, the controller only types. It comes from [adamite-keyboard](https://github.com/lutvzn/adamite-keyboard) and also works in Sway and labwc, where you open it from the launcher.
+The **touch keyboard** is the one from the login screen and the installer. Without a controller, open it with **Touch Keyboard** in the app launcher, and close it with the small key after the L. With one, the keys show which buttons press them, and B closes it. While it's open, the controller only types. It comes from [adamite-keyboard](https://github.com/AdamiteLinux/adamite-keyboard) and also works in Sway and labwc, where you open it from the launcher.
 
 Controllers can be plugged in or paired at any time. The controller still works in apps as usual, so a game running in niri or Hyprland would also move the focus: play games in [Gaming Mode](#gaming-mode) instead. To drag windows by touch, hold Super (on a handheld, map a back button to Super) and drag with your finger.
 
@@ -252,7 +252,7 @@ Controllers can be plugged in or paired at any time. The controller still works 
 
 **Gaming Mode** at the login screen is Steam's console interface in [Gamescope](https://github.com/ValveSoftware/gamescope), like SteamOS and Anatase's Gamemode. The first time, it offers to install Steam from Flathub (`com.valvesoftware.Steam`, about 1 GB); press A, tap or press Enter to install, or B to go back to the login screen. Steam's **Switch to Desktop** ends the session and brings back the login screen, where you pick niri again. The login screen remembers Gaming Mode as your last session.
 
-Gamescope, MangoHud (Steam's performance overlay), udiskie and IBus come from Fedora. Valve's SteamOS Manager (the TDP and performance settings in Steam's quick menu) and vpower (battery figures), and Handheld Daemon, come from [adamite-pkgs](https://github.com/lutvzn/adamite-pkgs), built from their upstream sources:
+Gamescope, MangoHud (Steam's performance overlay), udiskie and IBus come from Fedora. Valve's SteamOS Manager (the TDP and performance settings in Steam's quick menu) and vpower (battery figures), and Handheld Daemon, come from [adamite-pkgs](https://github.com/AdamiteLinux/adamite-pkgs), built from their upstream sources:
 
 - **TDP and performance:** SteamOS Manager sets them on devices it has a profile for, such as the ROG Ally and Legion Go. Handheld Daemon's own TDP controls are off, so the two don't fight.
 - **Handheld controls:** Handheld Daemon runs on every boot and makes built-in controls, including the ROG Ally's extra buttons, one controller Steam knows. Its settings are in hhd-ui, which isn't included.
