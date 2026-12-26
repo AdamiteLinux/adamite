@@ -84,8 +84,8 @@ define_batch() {
             packages=(adamite-greeter)
             ;;
         toolkit)
-            add_adamite_repo adamite-toolkit
-            packages=(adamite-toolkit)
+            add_adamite_repo adamite-toolkit,adamite-toolkit-gui
+            packages=(adamite-toolkit adamite-toolkit-gui)
             ;;
         installer)
             add_adamite_repo adamite-installer
