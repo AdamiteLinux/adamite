@@ -61,11 +61,14 @@ grep -qx 'Exec=/usr/libexec/adamite-gamemode-session' /usr/share/wayland-session
 bash -n /usr/libexec/adamite-gamemode-session
 bash -n /usr/libexec/adamite-gamemode-steam
 /usr/bin/python3 /usr/libexec/adamite-gamemode-preflight --self-test
-command -v gamescope mangoapp xprop flatpak busctl udiskie ibus-daemon hhd steamosctl
+command -v gamescope mangoapp xprop flatpak busctl udiskie ibus-daemon hhd steamosctl switcherooctl
 test -x /usr/libexec/steamos-manager
 test -x /usr/libexec/vpower
 test -s /usr/share/steamos-manager/devices/rog-ally-series.toml
 test "$(systemctl is-enabled hhd.service)" = enabled
+test "$(systemctl is-enabled switcheroo-control.service)" = enabled
+# Without its service, as here, it must still run the command: Gaming Mode starts Steam through it.
+test "$(switcherooctl launch echo started)" = started
 test "$(systemctl is-enabled tlp.service)" = enabled
 test "$(systemctl is-enabled tlp-pd.service)" = enabled
 grep -qx "Environment=HHD_ADJ_DISABLE=1" /usr/lib/systemd/system/hhd.service.d/adamite.conf

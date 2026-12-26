@@ -74,9 +74,10 @@ define_batch() {
             # setup window as Steam's so Gamescope shows it. From Valve, packaged in adamite-pkgs:
             # SteamOS Manager (TDP and performance in Steam's quick menu) and vpower (battery figures).
             # Handheld Daemon makes handheld controls one controller Steam knows. udiskie mounts SD
-            # cards and drives for Steam; IBus gives Steam input methods.
+            # cards and drives for Steam; IBus gives Steam input methods. switcheroo-control finds the
+            # discrete GPU for games.
             add_adamite_repo steamos-manager,vpower,hhd
-            packages=(gamescope mangohud xprop steamos-manager vpower hhd udiskie ibus)
+            packages=(gamescope mangohud xprop steamos-manager vpower hhd udiskie ibus switcheroo-control)
             ;;
         greeter) # Only in the experimental image, so it isn't in the list above
             add_adamite_repo adamite-greeter

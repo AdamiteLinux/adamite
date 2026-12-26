@@ -252,15 +252,29 @@ Controllers can be plugged in or paired at any time. The controller still works 
 
 **Gaming Mode** at the login screen is Steam's console interface in [Gamescope](https://github.com/ValveSoftware/gamescope), like SteamOS and Anatase's Gamemode. The first time, it offers to install Steam from Flathub (`com.valvesoftware.Steam`, about 1 GB); press A, tap or press Enter to install, or B to go back to the login screen. Steam's **Switch to Desktop** ends the session and brings back the login screen, where you pick niri again. The login screen remembers Gaming Mode as your last session.
 
-Gamescope, MangoHud (Steam's performance overlay), udiskie and IBus come from Fedora. Valve's SteamOS Manager (the TDP and performance settings in Steam's quick menu) and vpower (battery figures), and Handheld Daemon, come from [adamite-pkgs](https://github.com/AdamiteLinux/adamite-pkgs), built from their upstream sources:
+Gamescope, MangoHud (Steam's performance overlay), udiskie, IBus and switcheroo-control come from Fedora. Valve's SteamOS Manager (the TDP and performance settings in Steam's quick menu) and vpower (battery figures), and Handheld Daemon, come from [adamite-pkgs](https://github.com/AdamiteLinux/adamite-pkgs), built from their upstream sources:
 
 - **TDP and performance:** SteamOS Manager sets them on devices it has a profile for, such as the ROG Ally and Legion Go. Handheld Daemon's own TDP controls are off, so the two don't fight.
 - **Handheld controls:** Handheld Daemon runs on every boot and makes built-in controls, including the ROG Ally's extra buttons, one controller Steam knows. Its settings are in hhd-ui, which isn't included.
+- **Two GPUs:** on systems with integrated and discrete graphics, Steam and its games use the discrete GPU. For Steam in Hyprland and niri, see [Games on the discrete GPU](#games-on-the-discrete-gpu).
 - **Brightness:** Steam's slider works because a udev rule lets anyone write the screen's brightness, as on Anatase. It only changes brightness.
 - **SD cards and drives** with ext4, Btrfs or F2FS are mounted while Gaming Mode runs, so Steam can use them as libraries.
 - **Power, Wi-Fi and Bluetooth:** Sleep, Restart and Shut Down in Steam's power menu, and its Wi-Fi and Bluetooth settings, work because Steam may talk to logind, NetworkManager and BlueZ, as on Anatase. On handhelds Handheld Daemon supports, such as the ROG Ally, a short press of the power button puts the device to sleep and the next press wakes it back into Steam.
 
 Unlike Anatase, games run on the same Xwayland as Steam: a second one needs Anatase's patched Flatpak. There's no "Return to Gaming Mode" shortcut in niri: log out and pick Gaming Mode at the login screen.
+
+### Games on the discrete GPU
+
+In Hyprland and niri, the desktop stays on its usual GPU and you choose which apps use the discrete one, by starting them with `switcherooctl launch`. `switcherooctl list` shows your GPUs. To always start Steam, and so its games, that way from the launcher and dock, make your own copy of its launcher entry:
+
+```bash
+mkdir -p ~/.local/share/applications
+sed 's|^Exec=|Exec=switcherooctl launch |' \
+    /var/lib/flatpak/exports/share/applications/com.valvesoftware.Steam.desktop \
+    > ~/.local/share/applications/com.valvesoftware.Steam.desktop
+```
+
+Quit Steam first if it's running. With no discrete GPU, such as an unplugged external one, Steam starts as usual. The discrete GPU can stay awake while Steam is open, which uses more battery. Delete the copy to undo it.
 
 ## Frequently Asked Questions
 The base image does not include a "Return to Gamemode" shortcut or autologin
