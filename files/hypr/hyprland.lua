@@ -6,6 +6,7 @@
 -- - KWallet unlocked with your login password at startup, as Plasma does
 -- - volume, brightness and media keys, screenshots on Print and the exit bind use Noctalia
 -- - gaps, corners and shadows that match Noctalia, and no Hyprland wallpaper
+-- - the scrolling layout, with apps opening maximized up to the bar
 -- - turquoise borders, or Noctalia's colours once its Hyprland template is enabled
 -- noctalia.service starts Noctalia itself, so don't start it here.
 
@@ -118,7 +119,7 @@ hl.config({
         -- Please see https://wiki.hypr.land/configuring/extra/tearing/ before you turn this on
         allow_tearing = false,
 
-        layout = "dwindle",
+        layout = "scrolling",
     },
 
     -- Window groups are yellow by default
@@ -228,6 +229,14 @@ hl.config({
 hl.config({
     scrolling = {
         fullscreen_on_one_column = true,
+        column_width = 1.0, -- Apps open at full width
+    },
+})
+
+-- Let Super + arrow keys move between maximized windows
+hl.config({
+    binds = {
+        movefocus_cycles_fullscreen = true,
     },
 })
 
@@ -305,7 +314,8 @@ hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
-hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
+hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ mode = "maximized" }))
+hl.bind(mainMod .. " + SHIFT + F", hl.dsp.layout("colresize +conf")) -- cycle the window's width, scrolling only
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
@@ -358,16 +368,24 @@ hl.bind("ALT + Print",  hl.dsp.exec_cmd("noctalia msg screenshot-window"))
 
 -- See https://wiki.hypr.land/configuring/core/rules/
 
--- Example window rules that are useful
+-- Apps open maximized. Dialogs float, so they keep their size.
+hl.window_rule({
+    name  = "open-maximized",
+    match = { float = false, modal = false },
 
-local suppressMaximizeRule = hl.window_rule({
-    -- Ignore maximize requests from all apps. You'll probably like this.
-    name  = "suppress-maximize-events",
-    match = { class = ".*" },
-
-    suppress_event = "maximize",
+    maximize = true,
 })
--- suppressMaximizeRule:set_enabled(false)
+
+-- Maximized windows fill the screen up to the bar
+hl.window_rule({
+    name  = "maximized-edge-to-edge",
+    match = { fullscreen_state_internal = 1 },
+
+    border_size = 0,
+    rounding    = 0,
+    no_shadow   = true,
+})
+hl.workspace_rule({ workspace = "f[1]", gaps_out = 0, gaps_in = 0 })
 
 hl.window_rule({
     -- Fix some dragging issues with XWayland
@@ -397,8 +415,9 @@ hl.window_rule({
     name  = "move-hyprland-run",
     match = { class = "hyprland-run" },
 
-    move  = "20 monitor_h-120",
-    float = true,
+    move     = "20 monitor_h-120",
+    float    = true,
+    maximize = false,
 })
 
 

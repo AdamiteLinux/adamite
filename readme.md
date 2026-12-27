@@ -202,6 +202,7 @@ KDE apps such as Dolphin use Adamite Dark by default in all four login sessions.
 Each session starts with Adamite's default config: [`/etc/xdg/hypr/hyprland.lua`](./files/hypr/hyprland.lua), [`/etc/niri/config.kdl`](./files/niri/config.kdl), [`/etc/sway/config`](./files/sway/config), and [`/etc/xdg/labwc/rc.xml`](./files/labwc/rc.xml) with [`autostart`](./files/labwc/autostart). They are the upstream defaults with these changes:
 
 - foot as the terminal (Super+Q in Hyprland, Super+T in niri, Super+Enter in Sway and labwc) and Noctalia's launcher (Super+R in Hyprland, Super+D in niri and Sway, tapping Super in labwc).
+- Hyprland uses its scrolling layout, and apps open maximized, filling the screen up to the bar. Super+Left and Super+Right scroll between them. Super+F, or the app's own maximize button, switches between maximized and a normal window with gaps and borders. Super+Shift+F cycles a window through a third, half, two thirds and full width.
 - KWallet unlocks with your login password, as in Plasma, so Brave and other apps find their saved passwords.
 - Volume, brightness and media keys, screenshots and locking go through Noctalia.
 - Sway has no swaybar and no default wallpaper, since Noctalia provides both. Super+Shift+E opens Noctalia's session menu instead of Sway's exit prompt.
