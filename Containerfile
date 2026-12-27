@@ -193,6 +193,11 @@ RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image
     install -d -m 0755 /nix/var/nix/daemon-socket /nix/var/nix/builds && \
     systemctl enable nix-daemon.socket
 
+# The root half of `adamite nap`, which is in adamite-toolkit. Not enabled: a nap starts and stops it.
+COPY --chmod=0755 files/nap/adamite-nap-usb /usr/libexec/adamite-nap-usb
+COPY files/nap/adamite-nap-usb.service /usr/lib/systemd/system/
+COPY files/nap/50-adamite-nap.rules /usr/share/polkit-1/rules.d/
+
 COPY files/netbird.service /usr/lib/systemd/system/netbird.service
 RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
     --mount=type=bind,source=keys,target=/run/adamite-keys \

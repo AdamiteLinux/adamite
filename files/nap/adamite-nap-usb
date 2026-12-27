@@ -1,0 +1,31 @@
+#!/usr/bin/bash
+# Lets USB keyboards, mice and their receivers sleep during `adamite nap`, and undoes that afterwards.
+# Awake, they keep the whole processor out of its deepest sleep: on an Acer Nitro ANV15-52 with the
+# screens off, that was about 8 W instead of 3 W.
+set -euo pipefail
+shopt -s nullglob
+list=$RUNTIME_DIRECTORY/changed
+
+case ${1:-} in
+start)
+    for class in /sys/bus/usb/devices/*:*/bInterfaceClass; do
+        [[ $(<"$class") == 03 ]] || continue # human interface device
+        device=${class%/*}
+        control=/sys/bus/usb/devices/$(basename "${device%:*}")/power/control
+        [[ $(<"$control") == on ]] || continue
+        echo "$control" >>"$list"
+        echo auto >"$control"
+    done
+    ;;
+stop)
+    [[ -e $list ]] || exit 0
+    while read -r control; do
+        # It may have been unplugged since.
+        [[ ! -e $control ]] || echo on >"$control" || true
+    done <"$list"
+    ;;
+*)
+    echo "usage: adamite-nap-usb start|stop" >&2
+    exit 2
+    ;;
+esac

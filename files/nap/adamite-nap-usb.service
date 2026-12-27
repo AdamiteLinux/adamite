@@ -1,0 +1,15 @@
+# `adamite nap` starts and stops this. Nothing enables it.
+[Unit]
+Description=Let USB keyboards and mice sleep during Agent Nap
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=adamite-nap-usb
+ExecStart=/usr/libexec/adamite-nap-usb start
+# StopPost, not Stop: it also runs if the start fails halfway.
+ExecStopPost=/usr/libexec/adamite-nap-usb stop
+CapabilityBoundingSet=
+PrivateNetwork=yes
+ProtectHome=yes
+ProtectSystem=strict
