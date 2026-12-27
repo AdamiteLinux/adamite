@@ -55,6 +55,13 @@ for path in /nix/store/x-y/bin/z /var/lib/nix/store/x-y/bin/z; do
     [[ $(matchpathcon -n "$path") == *:bin_t:* ]]
 done
 [[ $(matchpathcon -n /nix/var/nix/db) == *:var_lib_t:* ]]
+printf '\nChecking the Nix GPU command and the NVIDIA Vulkan driver path it relies on\n'
+bash -n /usr/bin/adamite-nix-gpu
+/usr/bin/python3 -c '
+import ctypes, json
+path = json.load(open("/usr/share/vulkan/icd.d/nvidia_icd.x86_64.json"))["ICD"]["library_path"]
+assert path == "libGLX_nvidia.so.0", path
+ctypes.CDLL(path)'
 printf '\nChecking Gaming Mode: its session, launchers and the tools they call\n'
 # desktop-file-validate rejects every session file's DesktopNames, so check what the greeter reads.
 grep -qx 'Exec=/usr/libexec/adamite-gamemode-session' /usr/share/wayland-sessions/gamemode.desktop

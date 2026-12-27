@@ -180,6 +180,11 @@ RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image
 
 COPY files/nix/nix.mount /usr/lib/systemd/system/nix.mount
 COPY files/nix/adamite-nix.conf /usr/lib/tmpfiles.d/adamite-nix.conf
+COPY --chmod=0755 files/nix/adamite-nix-gpu /usr/bin/adamite-nix-gpu
+# Nix's Vulkan loader reads this file too. With its full path, Nix apps load the host's NVIDIA
+# driver on top of the one from adamite-nix-gpu and crash; the bare name finds the one already loaded.
+RUN sed -i 's|"/usr/lib64/libGLX_nvidia.so.0"|"libGLX_nvidia.so.0"|' /usr/share/vulkan/icd.d/nvidia_icd.x86_64.json && \
+    grep -q '"libGLX_nvidia.so.0"' /usr/share/vulkan/icd.d/nvidia_icd.x86_64.json
 RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
     --mount=type=bind,source=files/nix/adamite-nix.cil,target=/tmp/adamite-nix.cil \
     bash /tmp/image-packages.sh install nix && \

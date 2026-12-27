@@ -1,0 +1,83 @@
+#!/usr/bin/bash
+# Gives graphical apps installed with Nix access to the GPU. They look for drivers in
+# /run/opengl-driver, which only NixOS creates, and can't load Fedora's. Run it again
+# after an image update that changes the NVIDIA driver: the two versions must match.
+set -euo pipefail
+
+if [[ $EUID == 0 ]]; then
+    echo "Run this as your normal user; it asks for sudo when it needs it." >&2
+    exit 1
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# Only there while the NVIDIA driver is loaded.
+NVIDIA_VERSION=$(cat /sys/module/nvidia/version 2>/dev/null || true)
+NVIDIA_HASH=
+export NVIDIA_VERSION NVIDIA_HASH
+
+cat > "$work/gpu.nix" <<'NIX'
+let
+  pkgs = import (builtins.getFlake "flake:nixpkgs") {
+    system = builtins.currentSystem;
+    config.allowUnfree = true;
+    # A hash is only set once the user has accepted the license below.
+    config.nvidia.acceptLicense = hash != "";
+  };
+  inherit (pkgs) lib;
+  version = builtins.getEnv "NVIDIA_VERSION";
+  hash = builtins.getEnv "NVIDIA_HASH";
+  sets = pkgs.linuxPackages.nvidiaPackages;
+  packaged = lib.findFirst (name:
+    let v = builtins.tryEval (sets.${name}.version or null);
+    in v.success && v.value == version) null (builtins.attrNames sets);
+  nvidia =
+    if packaged != null then sets.${packaged}
+    else sets.mkDriver {
+      inherit version;
+      sha256_64bit = hash;
+      useSettings = false;
+      usePersistenced = false;
+    };
+in {
+  packaged = packaged != null;
+  drivers = pkgs.symlinkJoin {
+    name = "adamite-nix-gpu";
+    paths = [ pkgs.mesa pkgs.intel-media-driver ]
+      ++ lib.optionals (version != "") [
+        # The image's EGL config names NVIDIA's Wayland and GBM plugins without a path.
+        ((nvidia.override { libsOnly = true; }).overrideAttrs (old: {
+          postFixup = (old.postFixup or "") + ''
+            patchelf --add-rpath /run/opengl-driver/lib "$out/lib/libEGL_nvidia.so.${version}"
+          '';
+        }))
+        pkgs.nvidia-vaapi-driver
+        pkgs.egl-wayland
+        pkgs.egl-wayland2
+        pkgs.egl-gbm
+      ];
+  };
+}
+NIX
+
+if [[ -n $NVIDIA_VERSION && $(nix eval --impure -f "$work/gpu.nix" packaged) != true ]]; then
+    echo "nixpkgs doesn't have NVIDIA $NVIDIA_VERSION, so it has to come from NVIDIA."
+    echo "Only HTTPS protects this download: there is no pinned checksum to compare it with."
+    echo "License: https://www.nvidia.com/content/DriverDownloads/licence.php?lang=us"
+    read -rp "Accept the license and download it? [y/N] " answer
+    [[ $answer == [yY] ]] || exit 1
+    url=https://download.nvidia.com/XFree86/Linux-x86_64/$NVIDIA_VERSION/NVIDIA-Linux-x86_64-$NVIDIA_VERSION.run
+    NVIDIA_HASH=$(nix store prefetch-file --json "$url" | sed -n 's/.*"hash":"\([^"]*\)".*/\1/p')
+fi
+
+echo "Getting the drivers: Mesa${NVIDIA_VERSION:+ and NVIDIA $NVIDIA_VERSION}..."
+nix build --impure -f "$work/gpu.nix" drivers -o "$work/drivers"
+
+# The link in gcroots keeps nix-collect-garbage from deleting the drivers.
+root=/nix/var/nix/gcroots/adamite-nix-gpu
+sudo ln -sfn "$(readlink -f "$work/drivers")" "$root"
+echo "L+ /run/opengl-driver - - - - $root" |
+    sudo tee /etc/tmpfiles.d/adamite-nix-gpu.conf >/dev/null
+sudo systemd-tmpfiles --create /etc/tmpfiles.d/adamite-nix-gpu.conf
+echo "Done. Restart any Nix apps that are open."

@@ -166,7 +166,19 @@ nix shell nixpkgs#cowsay        # try something without installing it
 nix-collect-garbage -d          # free space in /var/lib/nix
 ```
 
-The classic commands (`nix-env`, `nix-shell`, `nix-build`) are included too. SELinux stays enforcing. A small module in [`files/nix/`](./files/nix/) labels the store like `/usr/bin`, so system services can run Nix programs, and labels the daemon's socket. Graphical apps that need OpenGL or Vulkan can't find the host's GPU drivers, which is a general Nix limitation outside NixOS; install those from Fedora or Flathub instead.
+The classic commands (`nix-env`, `nix-shell`, `nix-build`) are included too. SELinux stays enforcing. A small module in [`files/nix/`](./files/nix/) labels the store like `/usr/bin`, so system services can run Nix programs, and labels the daemon's socket.
+
+Graphical apps from Nix can't use the drivers in the image, so they need their own copy to use the GPU:
+
+```bash
+adamite-nix-gpu
+```
+
+It gets Mesa from nixpkgs, plus NVIDIA's driver if yours is loaded, and links them at `/run/opengl-driver`, now and at every boot. Run it as your normal user; it asks for `sudo` to add the link. NVIDIA's version must match the image's, so run it again after an update that changes the NVIDIA driver. If nixpkgs doesn't have that version, it offers to download it from NVIDIA over HTTPS, without a pinned checksum, after asking you to accept NVIDIA's license. To undo it:
+
+```bash
+sudo rm /etc/tmpfiles.d/adamite-nix-gpu.conf /nix/var/nix/gcroots/adamite-nix-gpu /run/opengl-driver
+```
 
 ## Extra apps
 
