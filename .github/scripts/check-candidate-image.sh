@@ -71,6 +71,12 @@ for lib in libEGL_nvidia.so.0 libGLX_nvidia.so.0 libnvidia-{allocator,encode,opt
     test -e "/usr/lib64/$lib"
 done
 test -s /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+printf '\nChecking the Agent Nap USB service\n'
+bash -n /usr/libexec/adamite-nap-usb
+test "$(systemctl is-enabled adamite-nap-usb.service)" = static
+systemd-analyze verify --man=no /usr/lib/systemd/system/adamite-nap-usb.service
+test -s /usr/share/polkit-1/rules.d/50-adamite-nap.rules
+command -v swayidle
 printf '\nChecking Gaming Mode: its session, launchers and the tools they call\n'
 # desktop-file-validate rejects every session file's DesktopNames, so check what the greeter reads.
 grep -qx 'Exec=/usr/libexec/adamite-gamemode-session' /usr/share/wayland-sessions/gamemode.desktop

@@ -35,6 +35,7 @@ a [restrictive license](https://github.com/anatase-org/anatase/blob/master/cards
 | `Containerfile` | The Adamite image definition. |
 | `examples/` | Alternative desktop Containerfiles (GNOME, Cosmic, Cinnamon, XFCE, Niri). |
 | `files/nix/` | `adamite-nix-gpu`, which gives Nix-installed GUI apps the image's GPU drivers, with its boot timer and service. |
+| `files/nap/` | The root half of `adamite nap` (in adamite-toolkit): a service that lets USB keyboards and mice sleep, and the polkit rule to start it. |
 | `update.sh` | Local build + `bootc switch` to the built image. Runs as root and changes the running system. |
 | `.github/workflows/build.yml` | CI build and push to GHCR. Only rebuilds when the Anatase version or the commit changes. |
 | `readme.md` | User-facing docs. |

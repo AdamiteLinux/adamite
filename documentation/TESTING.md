@@ -38,7 +38,7 @@ It writes the same screenshots and logs as CI to `./candidate-out` (see [Reading
 | Check the signing key | [`publish-candidate.sh --check-key`](../.github/scripts/publish-candidate.sh) | The passphrase decrypts the key, and the key matches the published public key. |
 | Build candidate | `Containerfile` | The image builds. |
 | Split candidate | chunkah, from Fedora | Splits the image into up to 128 layers by package, so updates download only what changed. Every check after this runs on the split image. |
-| Validate, inside the image | [`check-candidate-image.sh`](../.github/scripts/check-candidate-image.sh) | `bootc container lint`; Hyprland, niri and labwc configs; the controller service is enabled and starts, and the touch keyboard is installed; `hyprpm --help`, with no compiler or plugin SDK in the image; Nix units, directories and SELinux labels; the Nix GPU command's syntax, its enabled timer and the NVIDIA Vulkan driver path; Gaming Mode's session and scripts, the Steam setup screen's self-test and libraries, SteamOS Manager with the ROG Ally profile, vpower, Handheld Daemon enabled with its TDP controls off, switcheroo-control enabled and starting commands without its service, and the backlight udev rule; the `adamite` command and its settings window, its Install Bazaar launcher entry and the Flathub remote; the ISO's live setup, run in the throwaway container (liveuser, sudoers, greetd autologin, niri config, the installer's entries), and the offline install helper's syntax. |
+| Validate, inside the image | [`check-candidate-image.sh`](../.github/scripts/check-candidate-image.sh) | `bootc container lint`; Hyprland, niri and labwc configs; the controller service is enabled and starts, and the touch keyboard is installed; `hyprpm --help`, with no compiler or plugin SDK in the image; Nix units, directories and SELinux labels; the Nix GPU command's syntax, its enabled timer and the NVIDIA Vulkan driver path; the Agent Nap USB service and `swayidle`; Gaming Mode's session and scripts, the Steam setup screen's self-test and libraries, SteamOS Manager with the ROG Ally profile, vpower, Handheld Daemon enabled with its TDP controls off, switcheroo-control enabled and starting commands without its service, and the backlight udev rule; the `adamite` command and its settings window, its Install Bazaar launcher entry and the Flathub remote; the ISO's live setup, run in the throwaway container (liveuser, sudoers, greetd autologin, niri config, the installer's entries), and the offline install helper's syntax. |
 | Validate, in a booted VM | [`validate-candidate.sh`](../.github/scripts/validate-candidate.sh) and [`check-candidate-desktop.py`](../.github/scripts/check-candidate-desktop.py) | Installs the image to a disk with `bootc install` and boots it in QEMU with no network card, then checks: password login through the greetd greeter into niri, lock/unlock, Noctalia, Brave, the screen-capture portals, a virtual controller opening and closing niri's overview with L3 and the touch keyboard with R3 and B (and the service's virtual mouse existing), and Nix (mount, daemon, sandboxed builds, a system service running a store program, no SELinux denials). |
 | Check RPMs did not change | `image-packages.sh fingerprint` | Repos didn't publish new RPM versions mid-build. If they did, rerun. |
 | Upload diagnostics | | Uploads the `candidate-vm` artifact, even when a step fails. |
@@ -79,6 +79,15 @@ Checks live in `check-candidate-desktop.py`. `vm.check(description, script, seco
 ### Release checklist
 
 Before relying on a release, test **Plasma and one Noctalia session** in a disposable VM. The steps are in [Checking a release](../readme.md#checking-a-release) in the readme: password login and lock, saved Brave logins across sessions, and WebRTC screen sharing.
+
+### Agent Nap
+
+CI only checks that `adamite-nap-usb.service` and its polkit rule are there, since the VM has no lock screen to nap behind and no USB keyboard. By hand, on battery with a USB keyboard or mouse plugged in:
+
+1. Run `adamite nap`. The screen locks, and the monitors turn off about 10 seconds later.
+2. Over SSH, `systemctl is-active adamite-nap-usb` says `active`, and `systemd-inhibit --list` shows Adamite blocking sleep.
+3. Close and open the lid, then press a key on the built-in keyboard. The monitors turn on and nothing was suspended.
+4. Unlock. Within 5 seconds the service is inactive and the block is gone.
 
 ### Nix as root
 
