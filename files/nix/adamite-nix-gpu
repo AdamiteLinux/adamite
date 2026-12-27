@@ -1,83 +1,117 @@
 #!/usr/bin/bash
 # Gives graphical apps installed with Nix access to the GPU. They look for drivers in
-# /run/opengl-driver, which only NixOS creates, and can't load Fedora's. Run it again
-# after an image update that changes the NVIDIA driver: the two versions must match.
+# /run/opengl-driver, which only NixOS creates, and can't load Fedora's. This gets Mesa from
+# nixpkgs and adds the image's own NVIDIA driver, whose version has to match the kernel's.
+#
+# adamite-nix-gpu.timer runs it at every boot with --if-needed: that does nothing while the
+# drivers still fit, and only redoes the NVIDIA part, offline, when they don't. Without
+# --if-needed, Mesa is updated too.
 set -euo pipefail
 
-if [[ $EUID == 0 ]]; then
-    echo "Run this as your normal user; it asks for sudo when it needs it." >&2
-    exit 1
-fi
-
+# These links in gcroots keep nix-collect-garbage from deleting the drivers.
+root=/nix/var/nix/gcroots/adamite-nix-gpu
+base_root=$root-base
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # Only there while the NVIDIA driver is loaded.
-NVIDIA_VERSION=$(cat /sys/module/nvidia/version 2>/dev/null || true)
-NVIDIA_HASH=
-export NVIDIA_VERSION NVIDIA_HASH
+nvidia=$(cat /sys/module/nvidia/version 2>/dev/null || true)
+
+if [[ ${1:-} == --if-needed && -e $root/lib/libEGL_mesa.so.0 && -e /run/opengl-driver ]] &&
+    [[ -z $nvidia || -e $root/lib/libnvidia-glcore.so.$nvidia ]]; then
+    echo "The drivers already match this image."
+    exit 0
+fi
 
 cat > "$work/gpu.nix" <<'NIX'
+{ nvidia }:
 let
-  pkgs = import (builtins.getFlake "flake:nixpkgs") {
-    system = builtins.currentSystem;
-    config.allowUnfree = true;
-    # A hash is only set once the user has accepted the license below.
-    config.nvidia.acceptLicense = hash != "";
-  };
+  pkgs = (builtins.getFlake "flake:nixpkgs").legacyPackages.${builtins.currentSystem};
   inherit (pkgs) lib;
-  version = builtins.getEnv "NVIDIA_VERSION";
-  hash = builtins.getEnv "NVIDIA_HASH";
-  sets = pkgs.linuxPackages.nvidiaPackages;
-  packaged = lib.findFirst (name:
-    let v = builtins.tryEval (sets.${name}.version or null);
-    in v.success && v.value == version) null (builtins.attrNames sets);
-  nvidia =
-    if packaged != null then sets.${packaged}
-    else sets.mkDriver {
-      inherit version;
-      sha256_64bit = hash;
-      useSettings = false;
-      usePersistenced = false;
-    };
+  # NVIDIA's VA-API driver with only the libraries it loads: their packages take 500 MB.
+  vaapi = pkgs.runCommand "adamite-nvidia-vaapi" { nativeBuildInputs = [ pkgs.patchelf pkgs.nukeReferences ]; } ''
+    mkdir -p $out/lib
+    driver=$(find ${pkgs.nvidia-vaapi-driver}/ -name nvidia_drv_video.so)
+    cp -L $driver $out/lib/
+    ${lib.getBin pkgs.glibc}/bin/ldd $driver | grep -o '/nix/store/[^ ]*' |
+      grep -vF -e ${pkgs.glibc} -e ${pkgs.libglvnd} | xargs cp -Lt $out/lib
+    chmod u+w $out/lib/*
+    for lib in $out/lib/*; do
+      patchelf --set-rpath $out/lib:/run/opengl-driver/lib:${pkgs.libglvnd}/lib:${pkgs.glibc}/lib $lib
+      nuke-refs -e $out -e ${pkgs.libglvnd} -e ${pkgs.glibc} $lib
+    done
+  '';
 in {
-  packaged = packaged != null;
-  drivers = pkgs.symlinkJoin {
-    name = "adamite-nix-gpu";
+  # Big, and only needed to build the above.
+  leftovers = pkgs.nvidia-vaapi-driver;
+  base = pkgs.symlinkJoin {
+    name = "adamite-nix-gpu-base";
     paths = [ pkgs.mesa pkgs.intel-media-driver ]
-      ++ lib.optionals (version != "") [
-        # The image's EGL config names NVIDIA's Wayland and GBM plugins without a path.
-        ((nvidia.override { libsOnly = true; }).overrideAttrs (old: {
-          postFixup = (old.postFixup or "") + ''
-            patchelf --add-rpath /run/opengl-driver/lib "$out/lib/libEGL_nvidia.so.${version}"
-          '';
-        }))
-        pkgs.nvidia-vaapi-driver
-        pkgs.egl-wayland
-        pkgs.egl-wayland2
-        pkgs.egl-gbm
-      ];
+      ++ lib.optionals nvidia [ pkgs.egl-wayland pkgs.egl-wayland2 pkgs.egl-gbm ];
+    postBuild = lib.optionalString nvidia ''
+      ln -s ${vaapi}/lib/nvidia_drv_video.so $out/lib/dri/
+      ln -s ${lib.getExe pkgs.patchelf} $out/patchelf
+      echo ${lib.makeLibraryPath (with pkgs; [
+        libdrm libgbm wayland libx11 libxext libxcb expat zlib stdenv.cc.cc
+      ])} > $out/nvidia-rpath
+    '';
   };
 }
 NIX
 
-if [[ -n $NVIDIA_VERSION && $(nix eval --impure -f "$work/gpu.nix" packaged) != true ]]; then
-    echo "nixpkgs doesn't have NVIDIA $NVIDIA_VERSION, so it has to come from NVIDIA."
-    echo "Only HTTPS protects this download: there is no pinned checksum to compare it with."
-    echo "License: https://www.nvidia.com/content/DriverDownloads/licence.php?lang=us"
-    read -rp "Accept the license and download it? [y/N] " answer
-    [[ $answer == [yY] ]] || exit 1
-    url=https://download.nvidia.com/XFree86/Linux-x86_64/$NVIDIA_VERSION/NVIDIA-Linux-x86_64-$NVIDIA_VERSION.run
-    NVIDIA_HASH=$(nix store prefetch-file --json "$url" | sed -n 's/.*"hash":"\([^"]*\)".*/\1/p')
+if [[ ${1:-} == --if-needed && -e $base_root/lib/libEGL_mesa.so.0 ]] &&
+    [[ -z $nvidia || -e $base_root/patchelf ]]; then
+    base=$(readlink -f "$base_root")
+else
+    echo "Getting Mesa from nixpkgs..."
+    args=(--impure -f "$work/gpu.nix" --arg nvidia "$([[ $nvidia ]] && echo true || echo false)")
+    nix build "${args[@]}" base -o "$work/base"
+    base=$(readlink -f "$work/base")
 fi
 
-echo "Getting the drivers: Mesa${NVIDIA_VERSION:+ and NVIDIA $NVIDIA_VERSION}..."
-nix build --impure -f "$work/gpu.nix" drivers -o "$work/drivers"
+set=$work/set
+mkdir "$set"
+cp -Rs "$base/lib" "$base/share" "$set"
+chmod -R u+w "$set"
 
-# The link in gcroots keeps nix-collect-garbage from deleting the drivers.
-root=/nix/var/nix/gcroots/adamite-nix-gpu
-sudo ln -sfn "$(readlink -f "$work/drivers")" "$root"
+if [[ $nvidia ]]; then
+    echo "Adding the image's NVIDIA $nvidia driver..."
+    host=/usr/lib64
+    # Fedora's EGL plugins are built for its newer glibc, so those come from nixpkgs.
+    for lib in "$host"/lib{*nvidia*,cuda,nvcuvid}.so.*; do
+        [[ $lib == */libnvidia-egl-* ]] || ln -s "$lib" "$set/lib/"
+    done
+    # NVIDIA's libraries find each other through the system's search path, which Nix apps don't
+    # use. These are the ones that load the rest, so they get a path that the rest inherit.
+    rpath=/run/opengl-driver/lib:$(<"$base/nvidia-rpath")
+    for lib in libEGL_nvidia.so.0 libGLX_nvidia.so.0 libnvidia-allocator.so.1 \
+        "libnvidia-eglcore.so.$nvidia" "libnvidia-glsi.so.$nvidia" \
+        libcuda.so.1 libnvidia-encode.so.1 libnvidia-opticalflow.so.1; do
+        rm "$set/lib/$lib"
+        cp -L "$host/$lib" "$set/lib/$lib"
+        chmod u+w "$set/lib/$lib"
+        "$base/patchelf" --force-rpath --set-rpath "$rpath" "$set/lib/$lib"
+        versioned=${lib%.so.*}.so.$nvidia
+        [[ $lib == "$versioned" ]] || ln -sf "$lib" "$set/lib/$versioned"
+    done
+    ln -sf ../libnvidia-allocator.so.1 "$set/lib/gbm/nvidia-drm_gbm.so"
+    for config in glvnd/egl_vendor.d/10_nvidia.json vulkan/icd.d/nvidia_icd.x86_64.json; do
+        sed -E 's#"[^"]*(lib(EGL|GLX)_nvidia\.so\.0)"#"/run/opengl-driver/lib/\1"#' \
+            "/usr/share/$config" > "$set/share/$config"
+    done
+fi
+
+drivers=$(nix store add --name adamite-nix-gpu "$set")
+sudo ln -sfn "$base" "$base_root"
+sudo ln -sfn "$drivers" "$root"
 echo "L+ /run/opengl-driver - - - - $root" |
     sudo tee /etc/tmpfiles.d/adamite-nix-gpu.conf >/dev/null
 sudo systemd-tmpfiles --create /etc/tmpfiles.d/adamite-nix-gpu.conf
+
+if [[ $nvidia && -e $work/base ]]; then
+    leftovers=$(nix eval --raw "${args[@]}" leftovers.outPath)
+    # Skips whatever is still in use.
+    [[ ! -e $leftovers ]] || nix store delete --recursive --skip-alive "$leftovers" >/dev/null 2>&1 ||
+        echo "Couldn't delete the build leftovers; nix-collect-garbage does that too."
+fi
 echo "Done. Restart any Nix apps that are open."

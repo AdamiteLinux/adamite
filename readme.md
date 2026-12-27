@@ -168,16 +168,21 @@ nix-collect-garbage -d          # free space in /var/lib/nix
 
 The classic commands (`nix-env`, `nix-shell`, `nix-build`) are included too. SELinux stays enforcing. A small module in [`files/nix/`](./files/nix/) labels the store like `/usr/bin`, so system services can run Nix programs, and labels the daemon's socket.
 
-Graphical apps from Nix can't use the drivers in the image, so they need their own copy to use the GPU:
+Graphical apps from Nix can't load the GPU drivers in the image directly, so Adamite sets up a driver folder for them at `/run/opengl-driver`: Mesa and Intel's video driver from nixpkgs (about 1.1 GiB, partly shared with your other Nix apps), and the image's own NVIDIA driver if it's loaded, including video decoding, NVENC and CUDA.
+
+`adamite-nix-gpu.timer` does this 30 seconds after boot, once you've installed something with Nix. It downloads Mesa the first time, and after that only adapts the NVIDIA part, offline, when an image update changes that driver. Restart open Nix apps afterwards. It does nothing if you use Home Manager's GPU setup.
+
+To get the drivers without waiting for a reboot, or to update Mesa, run it yourself; it asks for `sudo` to add the link:
 
 ```bash
 adamite-nix-gpu
 ```
 
-It gets Mesa from nixpkgs, plus NVIDIA's driver if yours is loaded, and links them at `/run/opengl-driver`, now and at every boot. Run it as your normal user; it asks for `sudo` to add the link. NVIDIA's version must match the image's, so run it again after an update that changes the NVIDIA driver. If nixpkgs doesn't have that version, it offers to download it from NVIDIA over HTTPS, without a pinned checksum, after asking you to accept NVIDIA's license. To undo it:
+To turn this off and remove the drivers:
 
 ```bash
-sudo rm /etc/tmpfiles.d/adamite-nix-gpu.conf /nix/var/nix/gcroots/adamite-nix-gpu /run/opengl-driver
+sudo systemctl disable --now adamite-nix-gpu.timer
+sudo rm /etc/tmpfiles.d/adamite-nix-gpu.conf /nix/var/nix/gcroots/adamite-nix-gpu{,-base} /run/opengl-driver
 ```
 
 ## Extra apps

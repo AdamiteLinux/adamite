@@ -57,11 +57,20 @@ done
 [[ $(matchpathcon -n /nix/var/nix/db) == *:var_lib_t:* ]]
 printf '\nChecking the Nix GPU command and the NVIDIA Vulkan driver path it relies on\n'
 bash -n /usr/bin/adamite-nix-gpu
+test "$(systemctl is-enabled adamite-nix-gpu.timer)" = enabled
+systemd-analyze verify --man=no /usr/lib/systemd/system/adamite-nix-gpu.{service,timer}
 /usr/bin/python3 -c '
 import ctypes, json
 path = json.load(open("/usr/share/vulkan/icd.d/nvidia_icd.x86_64.json"))["ICD"]["library_path"]
 assert path == "libGLX_nvidia.so.0", path
 ctypes.CDLL(path)'
+# The NVIDIA files adamite-nix-gpu copies by name.
+version=$(modinfo -k "$(ls /usr/lib/modules)" -F version nvidia)
+for lib in libEGL_nvidia.so.0 libGLX_nvidia.so.0 libnvidia-{allocator,encode,opticalflow}.so.1 libcuda.so.1 \
+    libnvidia-{eglcore,glsi,glcore}.so."$version"; do
+    test -e "/usr/lib64/$lib"
+done
+test -s /usr/share/glvnd/egl_vendor.d/10_nvidia.json
 printf '\nChecking Gaming Mode: its session, launchers and the tools they call\n'
 # desktop-file-validate rejects every session file's DesktopNames, so check what the greeter reads.
 grep -qx 'Exec=/usr/libexec/adamite-gamemode-session' /usr/share/wayland-sessions/gamemode.desktop
