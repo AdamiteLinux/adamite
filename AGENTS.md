@@ -34,6 +34,7 @@ a [restrictive license](https://github.com/anatase-org/anatase/blob/master/cards
 |------|---------|
 | `Containerfile` | The Adamite image definition. |
 | `examples/` | Alternative desktop Containerfiles (GNOME, Cosmic, Cinnamon, XFCE, Niri). |
+| `files/nix/` | `adamite-nix-gpu`, which gives Nix-installed GUI apps the image's GPU drivers, with its boot timer and service. |
 | `update.sh` | Local build + `bootc switch` to the built image. Runs as root and changes the running system. |
 | `.github/workflows/build.yml` | CI build and push to GHCR. Only rebuilds when the Anatase version or the commit changes. |
 | `readme.md` | User-facing docs. |
@@ -48,7 +49,7 @@ Every change should serve these three goals, in this order of priority when they
 - Never weaken system defaults: SELinux stays enforcing, the firewall stays on, and no broad `chmod`/`chown` on system paths. Don't disable signature checks (`gpgcheck=0`, `--nogpgcheck`, `--no-verify`).
 - Don't bake secrets, tokens, keys, or user-specific data into the image. Everything in the image is public once it's pushed to GHCR.
 - CI: keep `permissions:` minimal, pass secrets through `env:` rather than inlining them in commands, and prefer pinned actions.
-- Prefer services that are off by default. Only `systemctl enable` what the image actually needs.
+- Prefer services that are off by default. Only `systemctl enable` what the image actually needs. Exception: `adamite-nix-gpu.timer` is on by default so Nix apps get GPU drivers without a manual step. It exits at once unless Nix has installed something and its drivers don't match the image.
 
 ### 2. Performance
 - Keep the image small: use `--setopt=install_weak_deps=False`, avoid pulling in whole groups when a few packages will do, and don't add packages that duplicate something Anatase already provides.
@@ -89,6 +90,7 @@ Then wait for the user to confirm. If unsure whether something affects compatibi
 
 - **Never run `update.sh`** or `bootc switch`/`bootc update` on your own. They modify the host system and need root. Tell the user the command instead. Never run it inside a Space/container either.
 - **Ask before starting a CI build** (`gh workflow run build.yml` or re-running a run), unless the task is fixing CI itself. A green build signs and publishes `ghcr.io/<owner>/adamite:latest`, so it's a release, not just a test.
+- **CI builds run only from the default branch (`main`)**, even when dispatched by hand. Merge the change first, then dispatch `build.yml`.
 - To check a change without deploying it, a plain build is enough:
   `podman build --pull=always -f Containerfile -t localhost/adamite-test .`
 - [documentation/TESTING.md](./documentation/TESTING.md) describes the CI checks, how to debug a failed run, and the manual tests. Update it when you add or change a check.
