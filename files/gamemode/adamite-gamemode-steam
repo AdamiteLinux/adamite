@@ -71,7 +71,9 @@ case $(cat /sys/class/dmi/id/board_name 2>/dev/null) in
     Jupiter) export STEAM_DISPLAY_REFRESH_LIMITS=40,60 ;;
 esac
 
-flatpak run \
+# On systems with two GPUs, Steam and its games use the discrete one. With one GPU, or without
+# switcheroo-control's service, this runs Steam as usual.
+switcherooctl launch flatpak run \
     --filesystem="xdg-run/$GAMESCOPE_WAYLAND_DISPLAY:ro" \
     --filesystem="xdg-run/${ADAMITE_GAMEMODE_DIR##*/}:rw" \
     --filesystem=xdg-run/steam-tmp:create \

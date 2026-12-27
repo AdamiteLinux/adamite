@@ -177,7 +177,7 @@ Adamite also ships:
 - `ffmpeg` and `ffprobe` with H.264 and H.265 encoding (x264, x265), AV1, VP9 and Opus, and VA-API, NVENC and Vulkan hardware acceleration. Fedora's own build leaves out H.264 and H.265, so this one comes from [AdamiteLinux/adamite-pkgs](https://github.com/AdamiteLinux/adamite-pkgs), checked against its key in [`keys/`](./keys/). Its libraries are a private copy that only those two programs use, so Anatase's own ffmpeg libraries are unchanged.
 - [Hex](https://anoma.ly/hex/), local voice dictation (hold a shortcut, speak, and it types). It isn't in Fedora and its RPM is unsigned, so the image installs a pinned GitHub release checked by sha256; it updates with the image when that pin is bumped. Nothing runs until you open Hex. It downloads a speech model on first run and works offline after that.
 - Two fonts that aren't in Fedora, downloaded from pinned upstream releases and checked by sha256: [Noto Color Emoji](https://github.com/googlefonts/noto-emoji) in its bitmap version, and [JetBrains Mono Nerd Font](https://www.nerdfonts.com/) (the `JetBrainsMono Nerd Font Mono` family, in regular, bold, italic and bold italic). The bitmap emoji font also works in foot, which can't draw Fedora's vector one. Both share the name "Noto Color Emoji", so a rule in `/etc/fonts/conf.d/50-adamite-bitmap-emoji.conf` hides Fedora's, and every app uses the bitmap one. If you go back to Anatase, you get Fedora's again.
-- The `adamite` command, from [AdamiteLinux/adamite-toolkit](https://github.com/AdamiteLinux/adamite-toolkit) through adamite-pkgs. `adamite install bazaar` installs the [Bazaar](https://github.com/kolunmi/Bazaar) app store from Flathub for every user, or updates it. The **Install Bazaar** entry in the app launcher runs it in a terminal, so it works with a controller. Flathub is already set up, but no Flatpak is installed until you ask.
+- The `adamite` command, from [AdamiteLinux/adamite-toolkit](https://github.com/AdamiteLinux/adamite-toolkit) through adamite-pkgs. `adamite install bazaar` installs the [Bazaar](https://github.com/kolunmi/Bazaar) app store from Flathub for every user, or updates it. The **Install Bazaar** entry in the app launcher runs it in a terminal, so it works with a controller. `adamite-gui` is a settings window for the same command. Flathub is already set up, but no Flatpak is installed until you ask.
 - [NetBird](https://netbird.io/), a WireGuard mesh VPN client, from NetBird's RPM repo, checked against its key in [`keys/`](./keys/). `netbird.service` is enabled, so you only need to run `netbird up` to join your network. Settings such as a self-hosted management URL go in `/etc/sysconfig/netbird`. The GTK tray app (`netbird-ui`) is not included.
 
 ## Noctalia, Hyprland, niri, Sway and labwc
@@ -202,6 +202,7 @@ KDE apps such as Dolphin use Adamite Dark by default in all four login sessions.
 Each session starts with Adamite's default config: [`/etc/xdg/hypr/hyprland.lua`](./files/hypr/hyprland.lua), [`/etc/niri/config.kdl`](./files/niri/config.kdl), [`/etc/sway/config`](./files/sway/config), and [`/etc/xdg/labwc/rc.xml`](./files/labwc/rc.xml) with [`autostart`](./files/labwc/autostart). They are the upstream defaults with these changes:
 
 - foot as the terminal (Super+Q in Hyprland, Super+T in niri, Super+Enter in Sway and labwc) and Noctalia's launcher (Super+R in Hyprland, Super+D in niri and Sway, tapping Super in labwc).
+- Hyprland uses its scrolling layout, and apps open maximized, filling the screen up to the bar. Super+Left and Super+Right scroll between them. Super+F, or the app's own maximize button, switches between maximized and a normal window with gaps and borders. Super+Shift+F cycles a window through a third, half, two thirds and full width.
 - KWallet unlocks with your login password, as in Plasma, so Brave and other apps find their saved passwords.
 - Volume, brightness and media keys, screenshots and locking go through Noctalia.
 - Sway has no swaybar and no default wallpaper, since Noctalia provides both. Super+Shift+E opens Noctalia's session menu instead of Sway's exit prompt.
@@ -252,15 +253,29 @@ Controllers can be plugged in or paired at any time. The controller still works 
 
 **Gaming Mode** at the login screen is Steam's console interface in [Gamescope](https://github.com/ValveSoftware/gamescope), like SteamOS and Anatase's Gamemode. The first time, it offers to install Steam from Flathub (`com.valvesoftware.Steam`, about 1 GB); press A, tap or press Enter to install, or B to go back to the login screen. Steam's **Switch to Desktop** ends the session and brings back the login screen, where you pick niri again. The login screen remembers Gaming Mode as your last session.
 
-Gamescope, MangoHud (Steam's performance overlay), udiskie and IBus come from Fedora. Valve's SteamOS Manager (the TDP and performance settings in Steam's quick menu) and vpower (battery figures), and Handheld Daemon, come from [adamite-pkgs](https://github.com/AdamiteLinux/adamite-pkgs), built from their upstream sources:
+Gamescope, MangoHud (Steam's performance overlay), udiskie, IBus and switcheroo-control come from Fedora. Valve's SteamOS Manager (the TDP and performance settings in Steam's quick menu) and vpower (battery figures), and Handheld Daemon, come from [adamite-pkgs](https://github.com/AdamiteLinux/adamite-pkgs), built from their upstream sources:
 
 - **TDP and performance:** SteamOS Manager sets them on devices it has a profile for, such as the ROG Ally and Legion Go. Handheld Daemon's own TDP controls are off, so the two don't fight.
 - **Handheld controls:** Handheld Daemon runs on every boot and makes built-in controls, including the ROG Ally's extra buttons, one controller Steam knows. Its settings are in hhd-ui, which isn't included.
+- **Two GPUs:** on systems with integrated and discrete graphics, Steam and its games use the discrete GPU. For Steam in Hyprland and niri, see [Games on the discrete GPU](#games-on-the-discrete-gpu).
 - **Brightness:** Steam's slider works because a udev rule lets anyone write the screen's brightness, as on Anatase. It only changes brightness.
 - **SD cards and drives** with ext4, Btrfs or F2FS are mounted while Gaming Mode runs, so Steam can use them as libraries.
 - **Power, Wi-Fi and Bluetooth:** Sleep, Restart and Shut Down in Steam's power menu, and its Wi-Fi and Bluetooth settings, work because Steam may talk to logind, NetworkManager and BlueZ, as on Anatase. On handhelds Handheld Daemon supports, such as the ROG Ally, a short press of the power button puts the device to sleep and the next press wakes it back into Steam.
 
 Unlike Anatase, games run on the same Xwayland as Steam: a second one needs Anatase's patched Flatpak. There's no "Return to Gaming Mode" shortcut in niri: log out and pick Gaming Mode at the login screen.
+
+### Games on the discrete GPU
+
+In Hyprland and niri, the desktop stays on its usual GPU and you choose which apps use the discrete one, by starting them with `switcherooctl launch`. `switcherooctl list` shows your GPUs. To always start Steam, and so its games, that way from the launcher and dock, make your own copy of its launcher entry:
+
+```bash
+mkdir -p ~/.local/share/applications
+sed 's|^Exec=|Exec=switcherooctl launch |' \
+    /var/lib/flatpak/exports/share/applications/com.valvesoftware.Steam.desktop \
+    > ~/.local/share/applications/com.valvesoftware.Steam.desktop
+```
+
+Quit Steam first if it's running. With no discrete GPU, such as an unplugged external one, Steam starts as usual. The discrete GPU can stay awake while Steam is open, which uses more battery. Delete the copy to undo it.
 
 ## Frequently Asked Questions
 The base image does not include a "Return to Gamemode" shortcut or autologin
