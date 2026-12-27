@@ -1,0 +1,13 @@
+[Unit]
+Description=Give Nix apps GPU drivers that match this image
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/nix/store
+# Empty until someone installs something with Nix, so other systems download nothing.
+ConditionDirectoryNotEmpty=/nix/var/nix/gcroots/auto
+# Home Manager's own GPU setup manages the same link.
+ConditionPathExists=!/etc/tmpfiles.d/non-nixos-gpu.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/adamite-nix-gpu --if-needed

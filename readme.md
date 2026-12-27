@@ -166,7 +166,24 @@ nix shell nixpkgs#cowsay        # try something without installing it
 nix-collect-garbage -d          # free space in /var/lib/nix
 ```
 
-The classic commands (`nix-env`, `nix-shell`, `nix-build`) are included too. SELinux stays enforcing. A small module in [`files/nix/`](./files/nix/) labels the store like `/usr/bin`, so system services can run Nix programs, and labels the daemon's socket. Graphical apps that need OpenGL or Vulkan can't find the host's GPU drivers, which is a general Nix limitation outside NixOS; install those from Fedora or Flathub instead.
+The classic commands (`nix-env`, `nix-shell`, `nix-build`) are included too. SELinux stays enforcing. A small module in [`files/nix/`](./files/nix/) labels the store like `/usr/bin`, so system services can run Nix programs, and labels the daemon's socket.
+
+Graphical apps from Nix can't load the GPU drivers in the image directly, so Adamite sets up a driver folder for them at `/run/opengl-driver`: Mesa and Intel's video driver from nixpkgs (about 1.1 GiB, partly shared with your other Nix apps), and the image's own NVIDIA driver if it's loaded, including video decoding, NVENC and CUDA.
+
+`adamite-nix-gpu.timer` does this 30 seconds after boot, once you've installed something with Nix. It downloads Mesa the first time, and after that only adapts the NVIDIA part, offline, when an image update changes that driver. Restart open Nix apps afterwards. It does nothing if you use Home Manager's GPU setup.
+
+To get the drivers without waiting for a reboot, or to update Mesa, run it yourself; it asks for `sudo` to add the link:
+
+```bash
+adamite-nix-gpu
+```
+
+To turn this off and remove the drivers:
+
+```bash
+sudo systemctl disable --now adamite-nix-gpu.timer
+sudo rm /etc/tmpfiles.d/adamite-nix-gpu.conf /nix/var/nix/gcroots/adamite-nix-gpu{,-base} /run/opengl-driver
+```
 
 ## Extra apps
 

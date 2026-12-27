@@ -10,6 +10,7 @@ enable thermald.service
 enable tlp.service
 enable tlp-pd.service
 enable nix-daemon.socket
+enable adamite-nix-gpu.timer
 enable netbird.service
 enable brew-proxy-setup.service
 enable brew-proxy-fix-ownership.service

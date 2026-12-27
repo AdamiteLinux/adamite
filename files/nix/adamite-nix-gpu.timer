@@ -1,0 +1,9 @@
+# A timer, so that waiting for the network or a download never holds up boot.
+[Unit]
+Description=Check the GPU drivers for Nix apps after boot
+
+[Timer]
+OnBootSec=30s
+
+[Install]
+WantedBy=timers.target
