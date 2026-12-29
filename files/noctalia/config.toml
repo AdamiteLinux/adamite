@@ -38,6 +38,8 @@ niri_overview_type_to_launch_enabled = false
 niri_overview_close_on_launch_enabled = true
 # The welcome wizard asks for a wallpaper and palette, which Adamite already sets.
 setup_wizard_enabled = false
+# Show password prompts for apps that need admin rights. Nothing else in these sessions does.
+polkit_agent = true
 
 [dock]
 enabled = true
