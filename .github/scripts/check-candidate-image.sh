@@ -47,6 +47,9 @@ assert not ids & {"footclient.desktop", "foot-server.desktop"}, "foot client or 
 printf '\nChecking the lock screen: ours is on in every session, and Noctalia has its own off\n'
 test -x /usr/bin/adamite-lock
 test -s /etc/pam.d/adamite-lock
+# Without this file nobody could log in.
+grep -qx 'service = "adamite-greeter"' /etc/greetd/config.toml
+test -s /etc/pam.d/adamite-greeter
 for unit in hyprland-session.target niri.service labwc-session.target; do
     test -L "/etc/systemd/user/$unit.wants/adamite-lock-watch.service"
 done
