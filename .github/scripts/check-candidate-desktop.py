@@ -243,12 +243,12 @@ as_user busctl --user --timeout=5s call org.kde.kwalletd6 /modules/kwalletd6 org
 """
 
 
-def desktop_session(vm, service, seconds=90):
+def desktop_session(vm, seconds=90):
     return vm.ready("Active password-authenticated Wayland desktop on seat0", f"""
         session=$(loginctl show-seat seat0 -p ActiveSession --value)
         test -n "$session"
         test "$(loginctl show-session "$session" -p Name --value)" = {USER}
-        test "$(loginctl show-session "$session" -p Service --value)" = {service}
+        test "$(loginctl show-session "$session" -p Service --value)" = adamite-greeter
         test "$(loginctl show-session "$session" -p Type --value)" = wayland
         echo "$session"
     """, seconds)
@@ -261,7 +261,7 @@ def login(vm, service, password, attempts=3):
         greeter(vm, service)
         vm.password(password)
         try:
-            return desktop_session(vm, service, 30 if attempt < attempts else 90)
+            return desktop_session(vm, 30 if attempt < attempts else 90)
         except RuntimeError:
             if attempt == attempts:
                 raise
