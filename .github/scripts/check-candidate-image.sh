@@ -44,6 +44,19 @@ import json, sys
 ids = {app["id"] for app in json.load(sys.stdin)}
 assert "foot.desktop" in ids, "Foot is missing"
 assert not ids & {"footclient.desktop", "foot-server.desktop"}, "foot client or server is listed"'
+printf '\nChecking the lock screen: ours is on in every session, and Noctalia has its own off\n'
+test -x /usr/bin/adamite-lock
+test -s /etc/pam.d/adamite-lock
+# Without this file nobody could log in.
+grep -qx 'service = "adamite-greeter"' /etc/greetd/config.toml
+test -s /etc/pam.d/adamite-greeter
+for unit in hyprland-session.target niri.service labwc-session.target; do
+    test -L "/etc/systemd/user/$unit.wants/adamite-lock-watch.service"
+done
+/usr/bin/python3 -c '
+import tomllib
+config = tomllib.load(open("/usr/share/adamite/noctalia/config.toml", "rb"))
+assert config["lockscreen"]["enabled"] is False'
 printf '\nChecking the Nix socket, mount and directories for tmpfiles\n'
 test "$(systemctl is-enabled nix-daemon.socket)" = enabled
 test -d /nix/var/nix/daemon-socket && test -d /nix/var/nix/builds

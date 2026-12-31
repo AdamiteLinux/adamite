@@ -41,6 +41,48 @@ setup_wizard_enabled = false
 # Show password prompts for apps that need admin rights. Nothing else in these sessions does.
 polkit_agent = true
 
+# Adamite's own lock screen, adamite-lock, locks instead: it has the touch keyboard. Noctalia's has to be off, or
+# both try to lock before sleep. That hides Noctalia's own lock buttons, so the menu below starts ours.
+[lockscreen]
+enabled = false
+
+[[shell.session.actions]]
+action = "command"
+label = "Lock"
+glyph = "lock"
+shortcut = "1"
+command = "systemctl --user start adamite-lock.service"
+
+[[shell.session.actions]]
+action = "logout"
+shortcut = "2"
+
+# adamite-lock-watch.service locks before every sleep.
+[[shell.session.actions]]
+action = "suspend"
+shortcut = "3"
+
+[[shell.session.actions]]
+action = "reboot"
+shortcut = "4"
+
+[[shell.session.actions]]
+action = "shutdown"
+shortcut = "5"
+variant = "destructive"
+
+# Both are off until you turn them on in Noctalia's settings, as Noctalia has them.
+[idle.behavior.lock]
+timeout = 600
+action = "command"
+command = "systemctl --user start adamite-lock.service"
+enabled = false
+
+[idle.behavior.screen-off]
+timeout = 660
+action = "screen_off"
+enabled = false
+
 [dock]
 enabled = true
 position = "bottom"

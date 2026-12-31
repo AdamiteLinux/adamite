@@ -1,6 +1,10 @@
 [terminal]
 vt = 1
 
+[general]
+# The greeter's own PAM file, for its Fingerprint button. Otherwise the same as greetd's.
+service = "adamite-greeter"
+
 [default_session]
 # systemd-cat sends Cage's and the greeter's messages to the journal instead of the screen.
 command = "systemd-cat -t adamite-greeter adamite-greeter-session"

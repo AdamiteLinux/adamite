@@ -111,6 +111,11 @@ COPY files/fedora-bootc/labwc-session.target /usr/lib/systemd/user/labwc-session
 RUN printf '\n%s\n' 'systemctl --user start labwc-session.target' >> /etc/xdg/labwc/autostart && \
     echo 'systemctl --user stop graphical-session.target' > /etc/xdg/labwc/shutdown
 
+# Lock with Adamite's own lock screen, which comes with the greeter: this locks before sleep and when logind asks.
+# Noctalia's is off in its config. This fails if the greeter is too old to have it, so that no image is without one.
+RUN systemctl --global enable adamite-lock-watch.service && \
+    systemctl --global add-wants labwc-session.target adamite-lock-watch.service
+
 # The configs above are shared with the KDE-based Adamite. Take out KWallet, and use Thunar,
 # Fedora's wallpaper and oo7 here.
 RUN cd /etc && \
@@ -141,8 +146,8 @@ RUN mkdir -p /etc/gtk-3.0 && test ! -e /etc/gtk-3.0/settings.ini && \
     glib-compile-schemas --strict /usr/share/glib-2.0/schemas && \
     test "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.interface color-scheme)" = "'prefer-dark'"
 
-# Noctalia already locks the screen and draws the wallpaper. swayidle stays: the greeter needs it to turn the
-# screen off, so removing it would remove the greeter too.
+# Adamite has its own lock screen, and Noctalia draws the wallpaper. swayidle stays: the greeter needs it to turn
+# the screen off and the lock screen to lock before sleep, so removing it would remove the greeter too.
 RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
     bash /tmp/image-packages.sh install wayland-tools && \
     dnf -y remove swaylock swaybg && \

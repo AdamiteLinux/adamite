@@ -468,12 +468,15 @@ def desktops(vm):
         test $(( ${types#* } & 3 )) -eq 3
         as_user systemctl --user is-active --quiet oo7-daemon.service
     """, 35)
+    vm.ready("niri: the lock screen is ready to lock before sleep", USER_ENV + """
+        as_user systemctl --user is-active --quiet adamite-lock-watch.service
+    """, 25)
     vm.key("meta_l", "alt", "l")
     locked = f"loginctl show-session {shlex.quote(niri)} -p LockedHint --value"
-    vm.ready("Noctalia locked niri through the shipped shortcut", f'test "$({locked})" = yes', 25)
-    time.sleep(2)  # Let Noctalia finish presenting the lock surface before typing.
+    vm.ready("Adamite's lock screen locked niri through the shipped shortcut", f'test "$({locked})" = yes', 25)
+    time.sleep(2)  # Let the lock screen finish appearing before typing.
     vm.password(password)
-    vm.ready("Noctalia unlocked niri with the account password", f'test "$({locked})" = no', 25)
+    vm.ready("Adamite's lock screen unlocked niri with the account password", f'test "$({locked})" = no', 25)
     brave(vm, "niri")
     vm.ready("niri: Brave appeared as a native Wayland window", windows + " | grep -Ei '\"app_id\" *: *\"[^\"]*brave'", 25)
 
