@@ -7,7 +7,7 @@
   changes for Adamite:
   - dark turquoise colours and the same gaps and corners as Noctalia, or Noctalia's
     colours once its Labwc template is enabled
-  - Noctalia's launcher on Super, and its lock screen on Super+L
+  - Noctalia's launcher on Super, and Adamite's lock screen on Super+L
   - volume, brightness and media keys and screenshots use Noctalia
   labwc's own default keybinds stay on, with foot as the terminal (Super+Enter).
   For every option, see /usr/share/doc/labwc/rc.xml.all.
@@ -40,7 +40,7 @@
       <action name="Execute" command="noctalia msg panel-toggle launcher" />
     </keybind>
     <keybind key="W-l">
-      <action name="Execute" command="noctalia msg session lock" />
+      <action name="Execute" command="systemctl --user start adamite-lock.service" />
     </keybind>
 
     <!-- Volume, brightness and media keys -->

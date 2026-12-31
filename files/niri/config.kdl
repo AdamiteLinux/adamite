@@ -2,7 +2,7 @@
 // To customize it, copy this file there: cp /etc/niri/config.kdl ~/.config/niri/
 //
 // It is niri 26.04's default config with these changes for Adamite:
-// - foot as the terminal, Noctalia's launcher and lock screen
+// - foot as the terminal, Noctalia's launcher, Adamite's lock screen
 // - KWallet unlocked with your login password at startup, as Plasma does
 // - volume, brightness and media keys use Noctalia
 // - gaps, corners and shadows that match Noctalia, with thin turquoise borders
@@ -385,7 +385,7 @@ binds {
     // Suggested binds for running programs: terminal, app launcher, screen locker.
     Mod+T hotkey-overlay-title="Open a Terminal: foot" { spawn "adamite-foot"; }
     Mod+D hotkey-overlay-title="Run an Application" { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
-    Super+Alt+L hotkey-overlay-title="Lock the Screen" { spawn "noctalia" "msg" "session" "lock"; }
+    Super+Alt+L hotkey-overlay-title="Lock the Screen" { spawn "systemctl" "--user" "start" "adamite-lock.service"; }
 
     // Use spawn-sh to run a shell command. Do this if you need pipes, multiple commands, etc.
     // Note: the entire command goes as a single argument. It's passed verbatim to `sh -c`.
