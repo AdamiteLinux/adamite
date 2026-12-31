@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Blood Hex
+Comment=Local voice dictation and transcription
+Exec=/usr/bin/blood-hex
+Icon=blood-hex
+Terminal=false
+Categories=Utility;Accessibility;
+StartupNotify=true
+StartupWMClass=blood-hex
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management

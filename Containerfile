@@ -211,13 +211,17 @@ RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image
     --mount=type=bind,source=keys,target=/run/adamite-keys \
     bash /tmp/image-packages.sh install ffmpeg
 
-RUN v=3.8.1 && \
-    curl -fsSLo /tmp/hex.rpm \
-        "https://github.com/anomalyco/hex/releases/download/v$v/hex-$v-linux-x64.rpm" && \
-    echo '752b5a1c204bee98fa60e93736702e8e1c1d4d210da4830e90e1e89cb74216de  /tmp/hex.rpm' | \
+# Hex (voice dictation), Blood beta. Fedora has no package and the vendor's .deb doesn't
+# install here, so this unpacks the tarball into /opt, as the .deb does. Pinned by sha256.
+COPY files/hex/blood-hex.desktop /usr/share/applications/
+COPY files/hex/blood-hex.png /usr/share/icons/hicolor/512x512/apps/
+RUN curl -fsSLo /tmp/hex.tar.gz https://anoma.ly/release/hex/desktop/beta/linux-x64-tar && \
+    echo '22bc0875cc80088281c16d5b099ce2c59548956a057fa5ff51817e098f8d6c97  /tmp/hex.tar.gz' | \
         sha256sum -c --quiet && \
-    dnf -y install --setopt=install_weak_deps=False /tmp/hex.rpm && \
-    rm /tmp/hex.rpm
+    mkdir -p /opt/blood-hex && \
+    tar -xzf /tmp/hex.tar.gz -C /opt/blood-hex --strip-components=1 && \
+    ln -s /opt/blood-hex/bin/blood-hex /usr/bin/blood-hex && \
+    rm /tmp/hex.tar.gz
 
 COPY files/fontconfig/50-adamite-bitmap-emoji.conf /etc/fonts/conf.d/
 RUN emoji=https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-unicode18_0/2D/fonts && \
