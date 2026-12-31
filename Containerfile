@@ -217,10 +217,11 @@ RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image
     bash /tmp/image-packages.sh install ffmpeg
 
 # Hex (voice dictation), Blood beta. Fedora has no package and the vendor's .deb doesn't
-# install here, so this unpacks the tarball into /opt, as the .deb does. Pinned by sha256.
+# install here, so this unpacks the tarball into /opt, as the .deb does. Pinned by sha256, which is
+# also in the address: desktop/beta/linux-x64-tar, which redirects to the newest one, changes with every beta.
 COPY files/hex/blood-hex.desktop /usr/share/applications/
 COPY files/hex/blood-hex.png /usr/share/icons/hicolor/512x512/apps/
-RUN curl -fsSLo /tmp/hex.tar.gz https://anoma.ly/release/hex/desktop/beta/linux-x64-tar && \
+RUN curl -fsSLo /tmp/hex.tar.gz https://anoma.ly/release/hex/files/22bc0875cc80088281c16d5b099ce2c59548956a057fa5ff51817e098f8d6c97/Hex-linux-x64.tar.gz && \
     echo '22bc0875cc80088281c16d5b099ce2c59548956a057fa5ff51817e098f8d6c97  /tmp/hex.tar.gz' | \
         sha256sum -c --quiet && \
     mkdir -p /opt/blood-hex && \
