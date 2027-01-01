@@ -35,6 +35,13 @@ RUN dnf -y install --setopt=install_weak_deps=False \
         glibc-langpack-en google-noto-sans-vf-fonts google-noto-sans-mono-vf-fonts \
         default-fonts-cjk-sans default-fonts-other-sans zsh fastfetch
 
+# Distrobox replaces Fedora's toolbox, which fedora-bootc ships. It runs any distro's container
+# with the podman already here, and its own launcher and config come with the package. Nothing
+# else needs toolbox, so it goes.
+RUN dnf -y install --setopt=install_weak_deps=False distrobox && \
+    dnf -y remove toolbox && \
+    ! rpm -q toolbox
+
 # Only what the driver needs: no 32-bit libraries or CUDA tools. Flatpak apps such as Steam
 # bring their own copy. The driver's SELinux policy isn't in that image, so it comes from the
 # driver's packager, negativo17, checked against its pinned key

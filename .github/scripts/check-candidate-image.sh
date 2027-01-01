@@ -33,6 +33,9 @@ test -x /usr/bin/adamite-keyboard
 status=0
 as_user env XDG_CURRENT_DESKTOP=niri timeout 2 /usr/libexec/adamite-gamepad || status=$?
 test "$status" = 124
+printf '\nChecking distrobox is installed and toolbox is gone\n'
+test -x /usr/bin/distrobox
+if rpm -q toolbox; then echo "toolbox is still installed" >&2; exit 1; fi
 printf '\nChecking Noctalia defaults and bundled overview search\n'
 as_user noctalia config validate /usr/share/adamite/noctalia/config.toml
 as_user noctalia plugins lint /usr/share/adamite/noctalia-plugins

@@ -201,6 +201,7 @@ Adamite also ships:
   - The laptop is still on, so don't put it in a bag. It uses much more battery than real sleep, and on the charger the NVIDIA GPU may stay awake.
 - `fprintd`, for fingerprint readers that [libfprint supports](https://fprint.freedesktop.org/supported-devices.html). Add a finger with `fprintd-enroll`. The login and lock screens then have a Fingerprint button. Don't turn on `with-fingerprint` in `authselect`: every login would first wait for a finger. Logging in with a finger doesn't unlock the keyring, because that needs your password.
 - [NetBird](https://netbird.io/), a WireGuard mesh VPN client, from NetBird's RPM repo, checked against its key in [`keys/`](./keys/). `netbird.service` is enabled, so you only need to run `netbird up` to join your network. Settings such as a self-hosted management URL go in `/etc/sysconfig/netbird`. The GTK tray app (`netbird-ui`) is not included.
+- [Distrobox](https://distrobox.it/), from Fedora, in place of Fedora's `toolbox`, which the image removes. It runs other distros' containers with the image's podman, so `distrobox create --image fedora:45 --name dev` gives you a mutable environment where `dnf` works, and its exports show up in the app launcher.
 
 ## Noctalia, Hyprland, niri, Sway and labwc
 
