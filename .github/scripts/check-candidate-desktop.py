@@ -506,10 +506,10 @@ def unlock(work, artifacts, firmware):
                 vm.monitor("screendump", filename=str(screen))
                 with Image.open(screen) as image:
                     image.save(artifacts / "unlock.png")
-                    # Its enter key is the only large thing in this color.
+                    # Nothing else at startup has this color: the password field's edge, and the enter key if shown.
                     colors = image.convert("RGB").getcolors(1 << 24)
                 count = sum(n for n, color in colors if color == (0x40, 0xE0, 0xD0))
-                return count > 3000, "see unlock.png and unlock-serial.log"
+                return count > 1000, "see unlock.png and unlock-serial.log"
 
             wait_for("adamite-unlock on the screen", 120, drawn)
             print("adamite-unlock asked for the encrypted disk's key", flush=True)
