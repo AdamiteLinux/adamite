@@ -33,6 +33,17 @@ test -x /usr/bin/adamite-keyboard
 status=0
 as_user env XDG_CURRENT_DESKTOP=niri timeout 2 /usr/libexec/adamite-gamepad || status=$?
 test "$status" = 124
+printf '\nChecking the disk password prompt is in the initramfs, with the text one as its fallback\n'
+lsinitrd /usr/lib/modules/*/initramfs.img > "$scratch/initramfs"
+for file in usr/bin/adamite-unlock usr/share/fonts/adwaita-sans-fonts/AdwaitaSans-Regular.ttf \
+    sysinit.target.wants/adamite-unlock.path usr/bin/systemd-tty-ask-password-agent \
+    systemd/system/systemd-ask-password-console.path; do
+    grep -qF "$file" "$scratch/initramfs" || { echo "$file is missing from the initramfs" >&2; exit 1; }
+done
+if grep -F sysinit.target.wants/systemd-ask-password-console.path "$scratch/initramfs"; then
+    echo 'Both password prompts would start' >&2
+    exit 1
+fi
 printf '\nChecking distrobox is installed and toolbox is gone\n'
 test -x /usr/bin/distrobox
 if rpm -q toolbox; then echo "toolbox is still installed" >&2; exit 1; fi

@@ -29,7 +29,7 @@ add_adamite_repo() {
 
 # Keep each batch in the same transaction as its Containerfile install. Only the
 # named arguments are fingerprinted; repo allowlists can also include dependencies.
-batches=(homebrew nix foot brave netbird sessions gamemode toolkit installer sway-labwc wayland-tools ffmpeg)
+batches=(unlock homebrew nix foot brave netbird sessions gamemode toolkit installer sway-labwc wayland-tools ffmpeg)
 
 # shellcheck disable=SC2016
 define_batch() {
@@ -37,6 +37,10 @@ define_batch() {
     # (qt6ct) would upgrade only part of KDE, which broke the login screen.
     dnf_options=(-y --setopt=install_weak_deps=False '--exclude=qt6-qtbase*')
     case $1 in
+        unlock)
+            add_adamite_repo adamite-unlock
+            packages=(adamite-unlock)
+            ;;
         homebrew)
             add_repo secureblue \
                 'https://download.copr.fedorainfracloud.org/results/secureblue/packages/fedora-$releasever-$basearch/' \

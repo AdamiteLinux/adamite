@@ -8,6 +8,13 @@ FROM registry.fedoraproject.org/fedora-bootc:45@sha256:ef0ad199732856bdd634bcca5
 RUN sed -i -e 's/^NAME=.*/NAME="Adamite"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Adamite (experimental)"/' \
         /usr/lib/os-release
 
+# A touch and controller prompt for when the TPM can't unlock the disk, in place of systemd's text
+# one, which starts if this fails. It comes before the kernel, whose initramfs it goes in.
+COPY files/fedora-bootc/60-adamite-unlock.conf /usr/lib/dracut/dracut.conf.d/60-adamite-unlock.conf
+RUN --mount=type=bind,source=.github/scripts/image-packages.sh,target=/tmp/image-packages.sh \
+    --mount=type=bind,source=keys,target=/run/adamite-keys \
+    bash /tmp/image-packages.sh install unlock
+
 # Swap Fedora's kernel for the Open Gaming Collective's. It and the open NVIDIA modules below come
 # from one pinned image, so they always match. Universal Blue builds and signs both, with a key
 # Easy Anti-Cheat v2 accepts; with Secure Boot on, a PC only starts this kernel once that key is
