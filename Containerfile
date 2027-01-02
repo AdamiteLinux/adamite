@@ -78,7 +78,6 @@ COPY files/fedora-bootc/greetd-fallback.conf /usr/lib/systemd/system/greetd.serv
 COPY files/noctalia.service /usr/lib/systemd/user/noctalia.service
 COPY files/hypr/hyprland.lua /etc/xdg/hypr/hyprland.lua
 COPY files/niri/config.kdl /etc/niri/config.kdl
-COPY --chmod=0755 files/gamepad/adamite-gamepad /usr/libexec/adamite-gamepad
 COPY files/gamepad/adamite-gamepad.service /usr/lib/systemd/user/adamite-gamepad.service
 COPY files/noctalia/config.toml /usr/share/adamite/noctalia/config.toml
 COPY files/noctalia/palettes/ /usr/share/adamite/noctalia/palettes/
