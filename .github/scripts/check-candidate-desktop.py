@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Boot the installed candidate and drive the real greeter and locks via QMP."""
+"""Unlock an encrypted disk with the candidate's initramfs, then boot the installed candidate and
+drive the real greeter and locks via QMP."""
 
 import base64
 import json
@@ -13,7 +14,7 @@ import subprocess
 import sys
 import time
 
-from PIL import ImageGrab
+from PIL import Image, ImageGrab
 
 
 USER = "adamite-check"
@@ -481,13 +482,58 @@ def desktops(vm):
     vm.ready("niri: Brave appeared as a native Wayland window", windows + " | grep -Ei '\"app_id\" *: *\"[^\"]*brave'", 25)
 
 
+def unlock(work, artifacts, firmware):
+    """Type the recovery key of an encrypted disk into adamite-unlock, as when the TPM can't unlock it."""
+    disk, serial, screen = work / "unlock", artifacts / "unlock-serial.log", work / "unlock/screen.ppm"
+    uuid = (disk / "uuid").read_text().strip()
+    with (artifacts / "qemu.log").open("a") as log:
+        process = subprocess.Popen(
+            ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "2", "-m", "2048",
+             "-drive", f"if=pflash,format=raw,readonly=on,file={firmware / 'OVMF_CODE_4M.fd'}",
+             "-drive", f"if=pflash,format=raw,snapshot=on,file={firmware / 'OVMF_VARS_4M.fd'}",
+             "-drive", f"if=virtio,format=raw,file={disk / 'disk.raw'}",
+             "-kernel", str(disk / "vmlinuz"), "-initrd", str(disk / "initramfs.img"),
+             "-append", f"console=tty0 console=ttyS0 rd.luks.uuid={uuid} root=/dev/mapper/luks-{uuid} rw",
+             "-vga", "std", "-display", "none", "-nic", "none", "-monitor", "none", "-no-reboot",
+             "-serial", f"file:{serial}", "-qmp", f"unix:{disk / 'qmp.sock'},server=on,wait=off"],
+            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+        )
+    try:
+        with connect(disk / "qmp.sock", process) as qmp:
+            vm = Machine(qmp, None, artifacts, None)
+
+            def drawn():
+                vm.monitor("screendump", filename=str(screen))
+                with Image.open(screen) as image:
+                    image.save(artifacts / "unlock.png")
+                    # Nothing else at startup has this color: the password field's edge, and the enter key if shown.
+                    colors = image.convert("RGB").getcolors(1 << 24)
+                count = sum(n for n, color in colors if color == (0x40, 0xE0, 0xD0))
+                return count > 1000, "see unlock.png and unlock-serial.log"
+
+            wait_for("adamite-unlock on the screen", 120, drawn)
+            print("adamite-unlock asked for the encrypted disk's key", flush=True)
+            # Without its dashes, which only adamite-unlock adds: systemd's text prompt would refuse it.
+            for letter in (disk / "key").read_text().replace("-", ""):
+                vm.key(letter)
+            vm.key("ret")
+            wait_for("the system on the encrypted disk", 60,
+                     lambda: (b"UNLOCKED-AND-STARTED" in serial.read_bytes(), "see unlock-serial.log"))
+            print("The recovery key unlocked the disk, and the system on it started", flush=True)
+            vm.close()
+    finally:
+        stop(process)
+
+
 def main(work, artifacts):
     # Copy only OVMF's small writable variable store. QEMU opens the installed
     # raw disk directly; there is no second disk copy or host storage passthrough.
     firmware = Path("/usr/share/OVMF")
     variables = work / "OVMF_VARS.fd"
     variables.write_bytes((firmware / "OVMF_VARS_4M.fd").read_bytes())
-    with (artifacts / "qemu.log").open("w") as log:
+    (artifacts / "qemu.log").write_text("")
+    unlock(work, artifacts, firmware)
+    with (artifacts / "qemu.log").open("a") as log:
         xvfb, display = start_xvfb(log)
         try:
             run_vm(work, artifacts, firmware, variables, log, display)
