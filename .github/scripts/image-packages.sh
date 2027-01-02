@@ -61,12 +61,13 @@ define_batch() {
             packages=(netbird)
             ;;
         sessions)
-            add_adamite_repo hyprland,hyprpm,aquamarine,hyprcursor,hyprgraphics,hyprlang,hyprutils,hyprwire,hyprtoolkit,xdg-desktop-portal-hyprland,hyprland-guiutils,adamite-keyboard
+            add_adamite_repo hyprland,hyprpm,aquamarine,hyprcursor,hyprgraphics,hyprlang,hyprutils,hyprwire,hyprtoolkit,xdg-desktop-portal-hyprland,hyprland-guiutils,adamite-keyboard,adamite-gamepad
             packages=(
                 noctalia niri xwayland-satellite hyprland hyprpm xdg-desktop-portal-hyprland hyprland-guiutils
                 xdg-desktop-portal-gnome # niri's screen sharing
                 gtk3 python3-gobject-base # gtk-launch and the overview app catalog
-                python3-evdev python3-pyudev adamite-keyboard # the controller shortcuts
+                adamite-gamepad adamite-keyboard # the controller shortcuts
+                python3-evdev # Gaming Mode's setup screen
             )
             ;;
         gamemode)

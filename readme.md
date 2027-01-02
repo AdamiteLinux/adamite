@@ -262,14 +262,15 @@ In niri and Hyprland you can get around with a game controller:
 | D-pad | Move the focused window the same way. In niri, left and right move its column. |
 | L3 (press the left stick) | Open or close the overview in niri. Hyprland has none, so there it opens Noctalia's window switcher: choose with the left stick and press L3 again. |
 | R3 (press the right stick) | Open the touch keyboard |
+| LB | Hold to dictate with Hex |
 | Right stick | Move the mouse pointer |
 | RB / RT | Left / right click |
 
-The **touch keyboard** is the one from the login screen and the installer. Without a controller, open it with **Touch Keyboard** in the app launcher, and close it with the small key after the L. With one, the keys show which buttons press them, and B closes it. While it's open, the controller only types. It comes from [adamite-keyboard](https://github.com/AdamiteLinux/adamite-keyboard) and also works in Sway and labwc, where you open it from the launcher.
+The **touch keyboard** looks like the one on the login screen and in the installer. Without a controller, open it with **Touch Keyboard** in the app launcher, and close it with the small key after the L. With one, the keys show which buttons press them, and B closes it. While it's open, the controller only types. Hold a key for accents, or for the numbers on the top row. It comes from [adamite-tools](https://github.com/AdamiteLinux/adamite-tools) and also works in Sway and labwc, where you open it from the launcher.
 
 Controllers can be plugged in or paired at any time. The controller still works in apps as usual, so a game running in niri or Hyprland would also move the focus: play games in [Gaming Mode](#gaming-mode) instead. To drag windows by touch, hold Super (on a handheld, map a back button to Super) and drag with your finger.
 
-`adamite-gamepad.service` does this. It only starts with niri and Hyprland, uses the Fedora packages python3-evdev and python3-pyudev, and only reads controllers that your login session already has access to. For the pointer it creates a virtual mouse through `/dev/uinput`, which Steam's device rules (Fedora's `steam-devices`, in both images) let your session use; without that access, everything but the pointer still works. While a window that reads the controller itself has focus (for now Adamite's installer), it leaves the controller to that window. To turn it off: `systemctl --user disable adamite-gamepad.service`.
+`adamite-gamepad.service` does this. It only starts with niri and Hyprland, runs `adamite-gamepad` from [adamite-tools](https://github.com/AdamiteLinux/adamite-tools), and only reads controllers that your login session already has access to. For the pointer it creates a virtual mouse through `/dev/uinput`, which Steam's device rules (Fedora's `steam-devices`, in both images) let your session use; without that access, everything but the pointer still works. While a window that reads the controller itself has focus (for now Adamite's installer), it leaves the controller to that window. To turn it off: `systemctl --user disable adamite-gamepad.service`.
 
 ## Power profiles
 
