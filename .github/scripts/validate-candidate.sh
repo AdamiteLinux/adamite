@@ -23,7 +23,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/adamite.XXXXXXXX")
 container=${work##*/}
 cleanup() {
     local status=$? device devices
-    timeout --kill-after=5s 30s podman rm -f --ignore "$container-lint" "$container-install" >/dev/null || status=1
+    timeout --kill-after=5s 30s podman rm -f --ignore "$container-lint" "$container-unlock" "$container-install" >/dev/null || status=1
     if [[ -f $work/candidate.raw ]]; then
         devices=$(losetup --noheadings --output NAME --associated "$work/candidate.raw") || status=1
         for device in $devices; do
@@ -36,7 +36,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-rm -f -- "$artifacts/niri.png" "$artifacts/failed.png" \
+rm -f -- "$artifacts/unlock.png" "$artifacts/unlock-serial.log" "$artifacts/niri.png" "$artifacts/failed.png" \
     "$artifacts/guest-journal.log" "$artifacts/guest-wallet.log" "$artifacts/serial.log" "$artifacts/qemu.log" \
     "$artifacts/install.log" "$artifacts/image-checks.log" "$artifacts/desktop-checks.log"
 
@@ -52,6 +52,30 @@ id=${image#sha256:}
     timeout --kill-after=10s 2m podman run --rm --name "$container-lint" --pull=never \
         --network=none --cap-add=SYS_NICE -i --entrypoint /bin/bash "$id" -s < "$scripts/check-candidate-image.sh"
 } 2>&1 | tee "$artifacts/image-checks.log"
+
+# A small encrypted disk for the candidate's own kernel and initramfs to unlock. What's on it only
+# says that it started. Its key looks like the installer's recovery keys.
+mkdir "$work/unlock"
+timeout --kill-after=10s 3m podman run --rm --name "$container-unlock" --pull=never --network=none \
+    --security-opt label=disable -v "$work/unlock":/unlock -i --entrypoint /bin/bash "$id" -euo pipefail <<'EOF'
+cp /usr/lib/modules/*/vmlinuz /usr/lib/modules/*/initramfs.img /unlock/
+root=$(mktemp -d)
+mkdir -p "$root"/{usr/bin,usr/lib/systemd,etc,dev,proc,sys,run,var,tmp}
+ln -s usr/bin usr/lib "$root/"
+cp /usr/bin/busybox "$root/usr/bin/"
+echo ID=check | tee "$root/usr/lib/os-release" > "$root/etc/os-release"
+printf '#!/usr/bin/busybox sh\necho UNLOCKED-AND-STARTED > /dev/ttyS0\nexec /usr/bin/busybox sleep 600\n' > "$root/usr/lib/systemd/systemd"
+chmod 0755 "$root/usr/lib/systemd/systemd"
+cd /unlock
+truncate -s 96M disk.raw
+mkfs.ext4 -q -d "$root" disk.raw 64M
+python3 -c 'import secrets; print("-".join("".join(secrets.choice("cbdefghijklnrtuv") for _ in range(8)) for _ in range(8)), end="")' > key
+chmod 0600 key
+# Fewer iterations than real disks have, since the key is random and only for this.
+cryptsetup reencrypt --encrypt --type luks2 --reduce-device-size 32M --pbkdf pbkdf2 \
+    --pbkdf-force-iterations 1000 --batch-mode --key-file key disk.raw
+cryptsetup luksUUID disk.raw > uuid
+EOF
 
 # bootc's documented --via-loopback path is given a new regular file, never a
 # host disk or an arbitrary path from CI. The installed VM has no network card.
